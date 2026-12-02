@@ -15,7 +15,7 @@ migrate(localStorage, state, today());
 let who = PROFILES.includes(state.who) ? state.who : "Yuran";
 let page = "Inicio",
   day = 0,
-  menuIndex = 0,
+  menuDate = today(),
   audio;
 const person = () => (state.people[who] ??= blankPerson(today()));
 const displayName = () => (who === "Ali" ? "Ali" : "Yurán");
@@ -318,30 +318,52 @@ const nutrientText = (values) =>
         `${Math.round(value)} ${["kcal", "g proteína", "g carbohidratos", "g grasa"][i]}`,
     )
     .join(" · ");
+function isoDay(value) {
+  return new Date(value * 86400000).toISOString().slice(0, 10);
+}
+const mealDateLabel = new Intl.DateTimeFormat("es-CR", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
 function food() {
-  const active = nutritionDay(menuIndex, who);
-  const start = state.shopStart || today();
-  const next = new Date((dayNumber(start) + 15) * 86400000)
-    .toISOString()
-    .slice(0, 10);
-  return `<h1>Alimentación</h1><p>Plan de 15 días · porciones de ${displayName()}. Valores estimados a partir de ingredientes y pesos comestibles.</p>
-    <div class="card"><div class="line">${button("Anterior", "changeMeal(-1)")}${button("Siguiente", "changeMeal(1)")}</div>
-    <label>Día del menú<select onchange="menuIndex=Number(this.value);render()">
-    ${MENU.map((_, index) => `<option value="${index}" ${menuIndex === index ? "selected" : ""}>Día ${index + 1} · ${calendar[(dayNumber(start) - monday(start) + index) % 7]}</option>`).join("")}</select></label>
-    <strong>${nutrientText(active.totals)}</strong></div>
+  const active = nutritionDay(cycleIndex(menuDate, state.menuStart), who);
+  const next = isoDay(dayNumber(state.shopStart) + 15);
+  const week = monday(menuDate);
+  const training = sessionDays.includes(dayNumber(menuDate) - week);
+  const dateLabel = mealDateLabel.format(new Date(menuDate + "T00:00:00Z"));
+  return `<h1>Alimentación</h1><p>Calendario de ${displayName()}. El menú de 15 días se repite todo el año.</p>
+    <section class="card" aria-label="Calendario de comidas">
+      <div class="line">${button("Anterior", "changeMeal(-1)")}${button("Hoy", "selectMealDate(today())")}${button("Siguiente", "changeMeal(1)")}</div>
+      <label>Fecha del menú<input type="date" value="${menuDate}" onchange="selectMealDate(this.value)"></label>
+      <div class="meal-week" aria-label="Días de esta semana">${calendar
+        .map((name, index) => {
+          const date = isoDay(week + index);
+          return `<button type="button" aria-label="${name} ${date}" aria-pressed="${date === menuDate}" onclick="selectMealDate('${date}')"><small>${name.slice(0, 2)}</small><br>${Number(date.slice(8))}</button>`;
+        })
+        .join("")}</div>
+      <h2>${dateLabel}</h2><strong>${nutrientText(active.totals)}</strong>
+    </section>
+    <section class="card"><h2>Suplementos del día</h2>
+      <p><strong>Creatina monohidratada</strong> · Si ya decidiste tomarla, va a diario, también en descanso. Podés tomarla con agua junto al almuerzo. Si tenés una cirugía programada o tomás medicación, consultá primero con tu equipo clínico.</p>
+      <p><strong>Batido de proteína</strong> · ${training ? "Día de entreno. Si te falta proteína, podés tomarlo con la merienda o después de entrenar." : "Día de descanso. Si te falta proteína, podés tomar un batido con la merienda."} Mezclalo con agua y usá la porción de la etiqueta.</p>
+    </section>
     ${active.meals
       .map(
         (
           meal,
           index,
         ) => `<section class="card"><small>${["Desayuno", "Almuerzo", "Merienda", "Cena"][index]}</small><h2>${meal.name}</h2><p>${nutrientText(meal.totals)}</p>
+      ${index === 1 || index === 3 ? `<p><strong>Bebida para los dos</strong> · Agua natural o ${active.drinks[index === 1 ? 0 : 1][0].toLowerCase()}, sin azúcar añadida.</p><details><summary>Preparar el fresco</summary><p>${active.drinks[index === 1 ? 0 : 1][1]}</p></details>` : ""}
       <details><summary>Ingredientes y preparación</summary><ul>${meal.ingredients.map((item) => `<li>${item.grams} g · ${item.label}</li>`).join("")}</ul><p>${meal.method}</p></details></section>`,
       )
       .join("")}
-    <p class="muted">Los valores cambian según la marca y la preparación. <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener">Composición de alimentos del USDA</a>.</p>
+    <p class="muted">Los totales corresponden a las comidas. Los frescos y batidos opcionales quedan fuera de los cálculos. <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener">Composición de alimentos del USDA</a>.</p>
     <section class="card"><h2>Preparación del domingo</h2><p>Porcioná los ingredientes cocidos y etiquetá los recipientes. Refrigerá dentro de dos horas a 4 °C o menos. Congelá desde el domingo las porciones que superarían 3–4 días refrigeradas. Descongelá en refrigeradora y recalentá sobras a 74 °C.</p>
     <a href="https://ask.fsis.usda.gov/article/How-do-I-handle-leftovers-safely" target="_blank" rel="noopener">Guía del USDA</a></section>
-    <section class="card"><h2>Compras para dos</h2><p>Ciclo de 15 días · próxima compra ${next}. Los gramos corresponden a la porción comestible en el estado indicado. Para comprar carnes crudas o granos secos, ajustá por el rendimiento de tu preparación.</p>
+    <section class="card"><h2>Compras para dos</h2><p>Ciclo de 15 días · próxima compra ${next}. Agregá los ingredientes de los frescos que querás preparar. Los gramos corresponden a la porción comestible en el estado indicado. Para comprar carnes crudas o granos secos, ajustá por el rendimiento de tu preparación.</p>
     ${shoppingList()
       .map(
         (item) =>
@@ -351,7 +373,11 @@ function food() {
     ${button("Iniciar nueva quincena", "newShopping()")}</section>${supplements()}`;
 }
 function changeMeal(step) {
-  menuIndex = (menuIndex + step + MENU.length) % MENU.length;
+  selectMealDate(isoDay(dayNumber(menuDate) + step));
+}
+function selectMealDate(date) {
+  if (!validDate(date)) return;
+  menuDate = date;
   render();
 }
 function checkShopping(key, value) {
@@ -364,7 +390,6 @@ function newShopping() {
     return;
   state.shopStart = today();
   state.shop = {};
-  menuIndex = 0;
   save();
   render();
 }
@@ -631,7 +656,6 @@ function init() {
   $("profile").onchange = (event) => {
     if (syncSession) disconnectSync();
     who = event.target.value;
-    menuIndex = 0;
     if ($("modal").open) closeTechnique();
     save();
     go("Inicio");
@@ -639,10 +663,9 @@ function init() {
   state.shopStart = validDate(state.shopStart || "")
     ? state.shopStart
     : today();
-  menuIndex =
-    (((dayNumber(today()) - dayNumber(state.shopStart)) % MENU.length) +
-      MENU.length) %
-    MENU.length;
+  state.menuStart = validDate(state.menuStart || "")
+    ? state.menuStart
+    : state.shopStart;
   render();
   save();
   setInterval(tickRest, 250);

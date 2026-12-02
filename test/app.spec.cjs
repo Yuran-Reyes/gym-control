@@ -118,6 +118,7 @@ test("mobile navigation, schedule, separate drafts, full workout and timer contr
 test("nutrition, shopping reset, review, plates and export/restore", async ({
   page,
 }) => {
+  await page.clock.install({ time: new Date("2026-12-02T12:00:00") });
   await page.goto("./");
   await page.getByRole("button", { name: "Ver alimentación" }).click();
   const yurans = await page
@@ -125,14 +126,22 @@ test("nutrition, shopping reset, review, plates and export/restore", async ({
     .first()
     .textContent();
   await page.getByRole("button", { name: "Siguiente" }).click();
-  await expect(page.getByLabel("Día del menú")).toHaveValue("1");
+  await expect(page.getByLabel("Fecha del menú")).toHaveValue("2026-12-03");
   await page.getByRole("button", { name: "Anterior" }).click();
-  await expect(page.getByLabel("Día del menú")).toHaveValue("0");
-  await page.getByLabel("Día del menú").selectOption("14");
-  await page.getByText("Ingredientes y preparación").first().click();
+  await expect(page.getByLabel("Fecha del menú")).toHaveValue("2026-12-02");
   await expect(
-    page.getByText(/Cociná el huevo|Mezclá el arroz/).first(),
+    page.getByRole("heading", { name: "Avena con banano y huevos" }),
   ).toBeVisible();
+  await expect(page.getByText(/Bebida para los dos/)).toHaveCount(2);
+  await expect(page.getByText(/Día de descanso/)).toBeVisible();
+  await page.getByLabel("Fecha del menú").fill("2027-01-01");
+  await expect(
+    page.getByRole("heading", { name: "Avena con banano y huevos" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Jueves 2026-12-31" }).click();
+  await expect(page.getByText(/Día de entreno/)).toBeVisible();
+  await page.getByText("Ingredientes y preparación").first().click();
+  await expect(page.getByText(/Mezclá el arroz/).first()).toBeVisible();
   const checkbox = page.getByRole("checkbox").first();
   await checkbox.check();
   await page.reload();
@@ -141,6 +150,9 @@ test("nutrition, shopping reset, review, plates and export/restore", async ({
   await expect(page.getByText(/kcal.*g proteína/).first()).not.toHaveText(
     yurans,
   );
+  await expect(
+    page.getByRole("heading", { name: "Avena con banano y yogur" }),
+  ).toBeVisible();
   await expect(checkbox).toBeChecked();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Iniciar nueva quincena" }).click();
