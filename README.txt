@@ -1,15 +1,2 @@
-GYM CONTROL PAREJA V4
-
-NOVEDADES
-- Perfiles separados para Yurán y Ali.
-- Alimentación compartida: una sola preparación y porciones individuales.
-- Lista de compras semanal para ambos.
-- Rutinas adaptables a 45, 60, 75 o 90 minutos.
-- La cantidad de ejercicios y series cambia según el tiempo disponible.
-- Guía visual, registro de pesos, medidas mensuales e historial.
-
-USO
-1. Extraiga el ZIP.
-2. Abra index.html con Chrome, Edge o Safari.
-3. No requiere instalar programas.
-4. Los datos se guardan en el navegador.
+# Gym Control Duo
+Subir archivos de este ZIP a la raíz del repositorio y publicar GitHub Pages. Datos locales independientes por perfil, exportables desde Coach. La versión anterior usaba claves distintas; no se migra historial automáticamente. No subir respaldos privados a GitHub. Los objetivos nutricionales son orientativos y no equivalen a cálculo exacto de recetas. Las consultas de video requieren internet y no son demostraciones verificadas. No contiene IA ni sincronización remota. La rutina de rodilla requiere autorización clínica específica.

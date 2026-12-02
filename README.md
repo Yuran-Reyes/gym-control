@@ -1,12 +1,2 @@
-# FitTogether Ali v3
-Versión mobile-first para GitHub Pages.
-
-## Flujo funcional
-Inicio → Plan → Día → Ejercicio → Sesión guiada por series → descansos automáticos → siguiente ejercicio → día completado.
-
-La progresión cambia automáticamente según la semana:
-- 1–4 Adaptación
-- 5–8 Progresión
-- 9+ Evolución
-
-Los datos se guardan localmente en el navegador.
+# Gym Control Duo
+Subir archivos de este ZIP a la raíz del repositorio y publicar GitHub Pages. Datos locales independientes por perfil, exportables desde Coach. La versión anterior usaba claves distintas; no se migra historial automáticamente. No subir respaldos privados a GitHub. Los objetivos nutricionales son orientativos y no equivalen a cálculo exacto de recetas. Las consultas de video requieren internet y no son demostraciones verificadas. No contiene IA ni sincronización remota. La rutina de rodilla requiere autorización clínica específica.
