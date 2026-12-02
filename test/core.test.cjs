@@ -15,6 +15,7 @@ const {
   shoppingList,
   cycleIndex,
   batchIngredients,
+  isMealPrepDay,
 } = require("../nutrition.js");
 test("ISO dates, distinct training days and Monday rollover", () => {
   const logs = [
@@ -123,6 +124,7 @@ test("three daily meals and exact shopping aggregation across both profiles", ()
     const date = new Date(Date.parse(start) + offset * 86400000)
       .toISOString()
       .slice(0, 10);
+    if (!isMealPrepDay(date)) continue;
     const day = cycleIndex(date, start);
     assert.ok(
       nutritionDay(day, "Ali").totals[0] < nutritionDay(day, "Yuran").totals[0],
@@ -174,7 +176,7 @@ test("calendar repeats across years and profiles get the appropriate dairy and d
   assert.equal(cycleIndex("2024-02-29", "2024-03-01"), 0);
   assert.equal(cycleIndex("2024-03-04", "2024-03-01"), 1);
   const chicken = batchIngredients(0, 1).find((item) => item.key === "pollo");
-  assert.equal(chicken.grams, (175 + 135) * 7);
+  assert.equal(chicken.grams, (175 + 135) * 5);
   for (let index = 0; index < 2; index++) {
     const yuran = nutritionDay(index, "Yuran");
     const ali = nutritionDay(index, "Ali");

@@ -76,19 +76,65 @@ function render() {
   tickRest();
 }
 function home() {
-  const done = completed().size;
+  const date = today();
+  const weekday = dayNumber(date) - monday(date);
+  const slot = sessionDays.indexOf(weekday);
+  const done = completed();
   const latest = person()
     .measure.slice()
     .sort((a, b) => b.date.localeCompare(a.date))
     .find((item) => item.weight > 0);
-  return `<section class="hero"><div class="hero-copy"><small>ENTRENAMIENTO EN CASA</small><h1>Hola, ${displayName()}</h1>
-    <p>${who === "Ali" ? "Fuerza de piernas, glúteos, abdomen y brazos." : "Fuerza de torso con trabajo complementario."}</p>
-    ${button(done === 4 ? "Ver semana" : "Entrenar ahora", "nextWorkout()", true)}</div>
-    <img src="assets/demo/chest.jpg" alt="Press de pecho con mancuernas" width="420" height="270"></section>
-    <div class="grid"><section class="card"><small>Sesiones esta semana</small><div class="metric">${done}/4</div>
-    <progress aria-label="Sesiones de esta semana" max="4" value="${done}"></progress></section>
-    <section class="card"><small>Último peso</small><div class="metric">${latest ? `${latest.weight} kg` : "—"}</div>${button("Ver progreso", "go('Progreso')")}</section></div>
-    <section class="card"><h2>Próxima comida</h2><p>Recetas, preparación del domingo y compras para dos.</p>${button("Ver alimentación", "go('Comidas')")}</section>`;
+  const draft = plans[who].findIndex(
+    ([, ids], idx) =>
+      !done.has(idx) &&
+      ids.some((id) => {
+        const alternate = benchOptions[id]?.fallback;
+        return [id, alternate].some((choice) =>
+          person().draft[`${idx}-${choice}`]?.some(
+            (set) => set?.kg != null || set?.reps != null || set?.rir != null,
+          ),
+        );
+      }),
+  );
+  const next = draft >= 0 ? draft : slot >= 0 && !done.has(slot) ? slot : -1;
+  const status =
+    draft >= 0
+      ? "Tenés una sesión en curso"
+      : slot < 0
+        ? "Día de descanso"
+        : done.has(slot)
+          ? "Entrenamiento de hoy registrado"
+          : "Entrenamiento de hoy";
+  const meals = isMealPrepDay(date)
+    ? nutritionDay(cycleIndex(date, state.menuStart), who).meals
+    : [];
+  return `<section class="hero today-hero"><div class="hero-copy"><small>${calendar[weekday]}</small><h1>Hola, ${displayName()}</h1>
+    <p>${status}</p>
+    ${next >= 0 ? `<h2>${plans[who][next][0]}</h2>` : ""}
+    ${button(draft >= 0 ? "Retomar sesión" : next >= 0 ? "Entrenar ahora" : "Ver semana", next >= 0 ? `openDay(${next})` : "go('Entrenar')", true)}</div>
+    <img src="assets/demo/${who === "Ali" ? "hipthrust" : "chest"}.jpg" alt="" width="420" height="270"></section>
+    <section class="card today-week"><div class="line"><h2>Tu semana</h2><strong class="metric">${done.size}/4</strong></div>
+    <div class="today-days">${calendar
+      .map((name, index) => {
+        const exercise = sessionDays.indexOf(index);
+        const state =
+          exercise < 0
+            ? "Descanso"
+            : done.has(exercise)
+              ? "Sesión registrada"
+              : "Sesión pendiente";
+        return `<span aria-label="${name}, ${state}" ${index === weekday ? 'aria-current="date"' : ""} class="${exercise < 0 ? "" : done.has(exercise) ? "done" : "planned"}">${name.slice(0, 2)}</span>`;
+      })
+      .join("")}</div>
+    <progress aria-label="Sesiones de esta semana" max="4" value="${done.size}"></progress>
+    <div class="line"><span class="muted">Último peso ${latest ? `<strong>${latest.weight} kg</strong>` : "—"}</span>${button("Ver progreso", "go('Progreso')")}</div></section>
+    <section class="card today-food"><h2>${meals.length ? "Comidas de hoy" : "Fin de semana"}</h2>
+    ${meals.length ? `<dl>${meals.map((meal, index) => `<div><dt>${["Desayuno", "Almuerzo", "Cena"][index]}</dt><dd>${meal.name}</dd></div>`).join("")}</dl>` : "<p>El menú preparado cubre de lunes a viernes.</p>"}
+    ${button("Ver alimentación", "openMealsToday()")}</section>`;
+}
+function openMealsToday() {
+  menuDate = today();
+  go("Comidas");
 }
 const calendar = [
   "Lunes",
@@ -120,17 +166,6 @@ function training() {
         ${slot < 0 ? "" : `<p>${done.has(slot) ? "Registrada esta semana" : `${plans[who][slot][1].length} ejercicios`}</p><p class="muted">${sessionFocus[who][slot]}</p>${button("Abrir sesión", `openDay(${slot})`, true)}`}</div>`;
       })
       .join("")}</div>${recovery()}`;
-}
-function nextWorkout() {
-  const done = completed();
-  const weekday = dayNumber(today()) - monday(today());
-  const current = sessionDays.indexOf(weekday);
-  const next =
-    current >= 0 && !done.has(current)
-      ? current
-      : plans[who].findIndex((_, index) => !done.has(index));
-  if (current < 0 || next < 0) go("Entrenar");
-  else openDay(next);
 }
 function openDay(index) {
   day = index;
@@ -398,12 +433,12 @@ const mealDateLabel = new Intl.DateTimeFormat("es-CR", {
 });
 function food() {
   const menuWeek = cycleIndex(menuDate, state.menuStart);
-  const active = nutritionDay(menuWeek, who);
+  const active = isMealPrepDay(menuDate) ? nutritionDay(menuWeek, who) : null;
   const next = isoDay(dayNumber(state.shopStart) + 15);
   const week = monday(menuDate);
   const training = sessionDays.includes(dayNumber(menuDate) - week);
   const dateLabel = mealDateLabel.format(new Date(menuDate + "T00:00:00Z"));
-  return `<h1>Alimentación</h1><p>Calendario de ${displayName()}. Elegí una fecha. Cada semana se repiten el mismo desayuno, almuerzo y cena de lunes a domingo.</p>
+  return `<h1>Alimentación</h1><p>Calendario de ${displayName()}. Elegí una fecha. Cada semana se repiten el mismo desayuno, almuerzo y cena de lunes a viernes.</p>
     <section class="card" aria-label="Calendario de comidas">
       <div class="line">${button("Anterior", "changeMeal(-1)")}${button("Hoy", "selectMealDate(today())")}${button("Siguiente", "changeMeal(1)")}</div>
       <label>Fecha del menú<input type="date" value="${menuDate}" onchange="selectMealDate(this.value)"></label>
@@ -413,13 +448,17 @@ function food() {
           return `<button type="button" aria-label="${name} ${date}" aria-pressed="${date === menuDate}" onclick="selectMealDate('${date}')"><small>${name.slice(0, 2)}</small><br>${Number(date.slice(8))}</button>`;
         })
         .join("")}</div>
-      <h2>${dateLabel}</h2><p>Menú del ${isoDay(week)} al ${isoDay(week + 6)}</p><strong>${nutrientText(active.totals)}</strong>
+      <h2>${dateLabel}</h2>${
+        active
+          ? `<p>Menú del ${isoDay(week)} al ${isoDay(week + 4)}</p><strong>${nutrientText(active.totals)}</strong>`
+          : `<p>Fin de semana libre. La preparación cubre de lunes a viernes.</p>${button("Ver el menú del lunes", `selectMealDate('${isoDay(week + 7)}')`)}`
+      }
     </section>
     <section class="card"><h2>Suplementos del día</h2>
       <p><strong>Creatina monohidratada</strong> · Si ya decidiste tomarla, va a diario, también en descanso. Podés tomarla con agua junto al almuerzo. Si tenés una cirugía programada o tomás medicación, consultá primero con tu equipo clínico.</p>
       <p><strong>Batido de proteína</strong> · ${training ? "Día de entreno. Si te falta proteína, podés tomarlo después de entrenar." : "Día de descanso. Si te falta proteína, podés acompañar una de tus comidas con el batido."} Mezclalo con agua y usá la porción de la etiqueta.</p>
     </section>
-    ${active.meals
+    ${(active?.meals ?? [])
       .map(
         (
           meal,
@@ -427,7 +466,7 @@ function food() {
         ) => `<section class="card"><small>${["Desayuno", "Almuerzo", "Cena"][index]}</small><h2>${meal.name}</h2><p>${nutrientText(meal.totals)}</p>
       ${index === 1 || index === 2 ? `<p><strong>Bebida para los dos</strong> · Agua natural o ${active.drinks[index === 1 ? 0 : 1][0].toLowerCase()}, sin azúcar añadida.</p><details><summary>Preparar el fresco</summary><p>${active.drinks[index === 1 ? 0 : 1][1]}</p></details>` : ""}
       <details><summary>Ingredientes y preparación</summary><ul>${meal.ingredients.map((item) => `<li>${item.grams} g · ${item.label}</li>`).join("")}</ul><p>${meal.method}</p></details>
-      <details><summary>Preparar 14 porciones para los dos</summary><ul>${batchIngredients(
+      <details><summary>Preparar 10 porciones para los dos</summary><ul>${batchIngredients(
         menuWeek,
         index,
       )
@@ -437,13 +476,13 @@ function food() {
         )
         .join(
           "",
-        )}</ul><p>Separá siete porciones de cada perfil con las cantidades individuales de arriba. Prepará o cortá los ingredientes frescos al servir.</p></details></section>`,
+        )}</ul><p>Separá cinco porciones de cada perfil con las cantidades individuales de arriba. Prepará o cortá los ingredientes frescos al servir.</p></details></section>`,
       )
       .join("")}
     <p class="muted">Los totales corresponden a las comidas. Los frescos y batidos opcionales quedan fuera de los cálculos. <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener">Composición de alimentos del USDA</a>.</p>
-    <section class="card"><h2>Preparación del domingo</h2><p>Prepará tres recetas, con siete porciones de cada perfil por receta. Porcioná los ingredientes cocidos y etiquetá los recipientes. Refrigerá dentro de dos horas a 4 °C o menos. Congelá desde el domingo las porciones que superarían 3–4 días refrigeradas. Descongelá en refrigeradora y recalentá sobras a 74 °C.</p>
+    <section class="card"><h2>Preparación del domingo</h2><p>Prepará tres recetas, con cinco porciones de cada perfil por receta. Porcioná los ingredientes cocidos y etiquetá los recipientes. Refrigerá dentro de dos horas a 4 °C o menos. Congelá desde el domingo las porciones que superarían 3–4 días refrigeradas. Descongelá en refrigeradora y recalentá sobras a 74 °C.</p>
     <a href="https://ask.fsis.usda.gov/article/How-do-I-handle-leftovers-safely" target="_blank" rel="noopener">Guía del USDA</a></section>
-    <section class="card"><h2>Compras para dos</h2><p>Ciclo de 15 días · próxima compra ${next}. Agregá los ingredientes de los frescos que querás preparar. Los gramos corresponden a la porción comestible en el estado indicado. Para comprar carnes crudas o granos secos, ajustá por el rendimiento de tu preparación.</p>
+    <section class="card"><h2>Compras para dos</h2><p>Compras de lunes a viernes · próxima compra ${next}. Agregá los ingredientes de los frescos que querás preparar. Los gramos corresponden a la porción comestible en el estado indicado. Para comprar carnes crudas o granos secos, ajustá por el rendimiento de tu preparación.</p>
     ${shoppingList(state.shopStart, state.menuStart)
       .map(
         (item) =>

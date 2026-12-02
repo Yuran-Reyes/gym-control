@@ -71,6 +71,9 @@ test("mobile navigation, schedule, separate drafts, full workout and timer contr
   await page.reload();
   await firstSession(page);
   await expect(page.locator("[data-series] input").first()).toHaveValue("25");
+  await nav(page, "Inicio");
+  await page.getByRole("button", { name: "Retomar sesión" }).click();
+  await expect(page.locator("[data-series] input").first()).toHaveValue("25");
   await page
     .getByRole("button", { name: "Guardar sesión", exact: true })
     .click();
@@ -143,9 +146,15 @@ test("nutrition, shopping reset, review, plates and export/restore", async ({
   await page.getByText("Ingredientes y preparación").first().click();
   await expect(page.getByText(/Cociná la avena/).first()).toBeVisible();
   await expect(
-    page.getByText("Preparar 14 porciones para los dos"),
+    page.getByText("Preparar 10 porciones para los dos"),
   ).toHaveCount(3);
-  await page.getByLabel("Fecha del menú").fill("2027-01-04");
+  await page.getByLabel("Fecha del menú").fill("2027-01-02");
+  await expect(page.getByText(/Fin de semana libre/)).toBeVisible();
+  await expect(
+    page.getByText("Preparar 10 porciones para los dos"),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Ver el menú del lunes" }).click();
+  await expect(page.getByLabel("Fecha del menú")).toHaveValue("2027-01-04");
   await expect(
     page.getByRole("heading", { name: "Gallo pinto con huevos" }),
   ).toBeVisible();
