@@ -69,6 +69,7 @@ function progression({ profile, id, day, logs, review, date, target, count }) {
       "chest",
       "incline",
       "drow",
+      "pullover",
       "lyingtri",
       "closepress",
       "bandpull",
