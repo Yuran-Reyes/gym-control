@@ -103,13 +103,21 @@ const sessionDays = [0, 1, 3, 5];
 function training() {
   const done = completed();
   const weekday = dayNumber(today()) - monday(today());
-  return `<h1>Tu entrenamiento</h1><p class="muted">Cuatro sesiones por semana</p>
+  const loggedSets = person()
+    .logs.filter((log) => monday(log.date) === monday(today()))
+    .reduce(
+      (total, log) =>
+        total + log.entries.reduce((sum, entry) => sum + entry.sets.length, 0),
+      0,
+    );
+  return `<h1>Tu entrenamiento</h1><p class="muted">Cuatro sesiones por semana · ${loggedSets} series registradas esta semana</p>
+    <p>La mayoría de las sesiones tienen cuatro o cinco ejercicios. Empezá con dos series por ejercicio. La app sugiere tres en las sesiones regulares después de ocho sesiones completas y una evaluación reciente con buena recuperación.</p>
     <div class="schedule">${calendar
       .map((name, index) => {
         const slot = sessionDays.indexOf(index);
         return `<div class="card" ${weekday === index ? 'aria-current="date"' : ""}><small>${name}${weekday === index ? " · Hoy" : ""}</small>
         <h2>${slot < 0 ? "Descanso" : plans[who][slot][0]}</h2>
-        ${slot < 0 ? "" : `<p>${done.has(slot) ? "Registrada esta semana" : `${plans[who][slot][1].length} ejercicios`}</p>${button("Abrir sesión", `openDay(${slot})`, true)}`}</div>`;
+        ${slot < 0 ? "" : `<p>${done.has(slot) ? "Registrada esta semana" : `${plans[who][slot][1].length} ejercicios`}</p><p class="muted">${sessionFocus[who][slot]}</p>${button("Abrir sesión", `openDay(${slot})`, true)}`}</div>`;
       })
       .join("")}</div>${recovery()}`;
 }
@@ -137,7 +145,9 @@ function setCount() {
       ? 2
       : review?.approved &&
           review.fatigue !== "high" &&
-          user.logs.length >= 8 &&
+          new Set(
+            user.logs.filter((log) => !log.partial).map((log) => log.date),
+          ).size >= 8 &&
           dayNumber(today()) - dayNumber(review.date) < 28
         ? 3
         : 2)
@@ -149,14 +159,43 @@ function orderedLogs() {
     .reverse()
     .sort((a, b) => b.date.localeCompare(a.date));
 }
+function plannedExercise(id) {
+  const option = Object.hasOwn(benchOptions, id) ? benchOptions[id] : null;
+  if (!option) return id;
+  const selected = person().exerciseChoices?.[id];
+  return selected === id || selected === option.fallback
+    ? selected
+    : option.initial;
+}
+function chooseExercise(id, selected) {
+  if (!plans[who][day][1].includes(id) || !Object.hasOwn(benchOptions, id))
+    return;
+  const option = benchOptions[id];
+  if (selected !== id && selected !== option.fallback) return;
+  const user = person();
+  if (
+    !user.exerciseChoices ||
+    typeof user.exerciseChoices !== "object" ||
+    Array.isArray(user.exerciseChoices)
+  )
+    user.exerciseChoices = {};
+  user.exerciseChoices[id] = selected;
+  save();
+  render();
+}
 function session() {
   const [name, ids] = plans[who][day];
   const user = person();
   const count = setCount();
   return `${button("Volver", "go('Entrenar')")}<h1>${name}</h1>
+    <p>${sessionFocus[who][day]}</p>
     <p>Registrá la carga total en lb. Para mancuernas, sumá ambas. Si el ejercicio usa solo tu peso o una banda, indicá 0 lb. Reserva significa cuántas repeticiones más podrías hacer.</p>
     ${ids
-      .map((id) => {
+      .map((planned) => {
+        const id = plannedExercise(planned);
+        const option = Object.hasOwn(benchOptions, planned)
+          ? benchOptions[planned]
+          : null;
         const target = prescription(id),
           draft = user.draft[`${day}-${id}`] || [];
         const previous = orderedLogs()
@@ -173,6 +212,13 @@ function session() {
           count,
         });
         return `<section class="card"><div class="line"><h2>${E[id][0]}</h2>${button("Técnica", `tech('${id}')`)}</div>
+        ${
+          option
+            ? `<label>${option.label}<select onchange="chooseExercise('${planned}', this.value)">
+          ${[planned, option.fallback].map((choice) => `<option value="${choice}" ${choice === id ? "selected" : ""}>${E[choice][0]}</option>`).join("")}
+        </select></label><p class="muted">${option.prompt}</p>`
+            : ""
+        }
         <p><strong>${count} × ${target.min}–${target.max} ${target.unit}</strong> · descanso ${target.rest} s</p>
         <p class="muted">${previous ? "Última sesión · " + previous.sets.map((set) => `${lb(set.kg)} lb × ${set.reps}`).join(" / ") : "Empezá ligero y dejá repeticiones en reserva."}</p>
         <p>${advice}</p>
@@ -231,7 +277,7 @@ function completeSet(id, index, control) {
 }
 function finish(partial = false) {
   const user = person();
-  const entries = plans[who][day][1].map((id) => ({
+  const entries = plans[who][day][1].map(plannedExercise).map((id) => ({
     id,
     sets: Array.from({ length: setCount() }, (_, index) =>
       readDraft(id, index),
@@ -258,7 +304,7 @@ function finish(partial = false) {
         sets: entry.sets.map(({ kg, reps, rir }) => ({ kg, reps, rir })),
       })),
   });
-  for (const id of plans[who][day][1]) delete user.draft[`${day}-${id}`];
+  for (const { id } of entries) delete user.draft[`${day}-${id}`];
   if (user.draftCounts) delete user.draftCounts[day];
   delete user.timer;
   if (save()) notice("Sesión guardada.");

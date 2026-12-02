@@ -1,4 +1,8 @@
 const MEDIA = {
+  hipthrust: "Barbell_Hip_Thrust",
+  legextension: "Leg_Extensions",
+  split: "Dumbbell_Lunges",
+  pullover: "Bent-Arm_Dumbbell_Pullover",
   chest: "Dumbbell_Bench_Press",
   incline: "Incline_Dumbbell_Press",
   drow: "Dumbbell_Incline_Row",
@@ -23,6 +27,10 @@ const MEDIA = {
   sideleg: "Glute_Kickback",
 };
 const ALTERNATIVES = {
+  hipthrust: "Puente de glúteos en el piso",
+  legextension: "Sentadilla dividida con apoyo fijo",
+  split: "Empezá sin carga y usá un apoyo fijo para el equilibrio",
+  pullover: "Remo con pecho apoyado",
   chest: "Press con agarre neutro",
   incline: "Press plano con mancuernas",
   drow: "Apertura horizontal con banda sentado para trabajar la espalda alta",
@@ -47,6 +55,13 @@ const ALTERNATIVES = {
   sideleg: "Puente de glúteos sin carga",
 };
 const DEMO_NOTES = {
+  split:
+    "La secuencia ilustra la zancada. Mantené ambos pies colocados durante todas las repeticiones.",
+  pullover:
+    "La secuencia muestra el apoyo transversal. En tu rutina, acostate a lo largo de la banca.",
+  hipthrust: "El video muestra una barra. Practicá primero sin peso.",
+  legextension:
+    "El video muestra el movimiento en una máquina. Para instalar y usar el rodillo de tu banca, seguí su manual.",
   deadbug: "Se muestra la variante que mueve solo la pierna.",
   rdl: "La demostración usa barra. Registrá la carga total, incluida la barra.",
   seatedcurl: "La demostración usa banco inclinado y alterna los brazos.",

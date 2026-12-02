@@ -176,3 +176,22 @@ test("calendar repeats across years and profiles get the appropriate dairy and d
     assert.deepEqual(yuran.drinks, ali.drinks);
   }
 });
+
+test("bench alternatives have technique and remain outside Yurán's workout", () => {
+  const scripts = ["data.js", "media.js"]
+    .map((path) => readFileSync(path, "utf8"))
+    .join("\n");
+  const { plans, E, MEDIA, benchOptions } = runInNewContext(
+    scripts + "\n({plans,E,MEDIA,benchOptions})",
+  );
+  for (const [exercise, option] of Object.entries(benchOptions)) {
+    assert.ok(plans.Ali.some(([, ids]) => ids.includes(exercise)));
+    assert.ok(
+      !plans.Yuran.some(
+        ([, ids]) => ids.includes(exercise) || ids.includes(option.fallback),
+      ),
+    );
+    assert.ok(E[option.fallback][3].length && MEDIA[option.fallback]);
+  }
+  assert.equal(benchOptions.legextension.initial, "split");
+});

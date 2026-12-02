@@ -242,7 +242,48 @@ test("video playback for every active exercise, offline reload and service worke
       }
     }
   }
+  for (const [day, label, choice] of [
+    [0, "Trabajo de cuádriceps", "legextension"],
+    [2, "Trabajo de glúteos", "bridge"],
+  ]) {
+    await nav(page, "Entrenar");
+    await page.getByRole("button", { name: "Abrir sesión" }).nth(day).click();
+    await page.getByLabel(label).selectOption(choice);
+    await page
+      .locator("section.card")
+      .filter({ has: page.getByLabel(label) })
+      .getByRole("button", { name: "Técnica" })
+      .click();
+    const video = page.locator("dialog video");
+    await video.evaluate(async (element) => {
+      element.muted = true;
+      await element.play();
+    });
+    await expect
+      .poll(() => video.evaluate((element) => element.currentTime))
+      .toBeGreaterThan(0);
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Cerrar" })
+      .click();
+  }
   expect(played.size).toBe(22);
+  await page.reload();
+  await firstSession(page);
+  await expect(page.getByLabel("Trabajo de cuádriceps")).toHaveValue(
+    "legextension",
+  );
+  const roller = page
+    .locator('[data-exercise="legextension"]')
+    .first()
+    .getByRole("spinbutton");
+  for (const [index, value] of ["5", "12", "3"].entries())
+    await roller.nth(index).fill(value);
+  await page.getByRole("button", { name: "Guardar sesión parcial" }).click();
+  await page.getByText(/Día 1 · Parcial/).click();
+  await expect(
+    page.getByText("Extensión de piernas con rodillo", { exact: true }),
+  ).toBeVisible();
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Hola, Ali" })).toBeVisible();
@@ -435,7 +476,7 @@ test("progression cues compare two days, honor fatigue and keep Saturday light",
               day: 0,
               entries: [
                 { id: "chest", sets },
-                { id: "closepress", sets },
+                { id: "incline", sets },
               ],
             })),
             review: { date: "2026-12-02", approved: true, fatigue: "low" },

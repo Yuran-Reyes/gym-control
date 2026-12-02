@@ -366,11 +366,16 @@ Object.assign(E, {
 const prescription = (id) =>
   ["plank", "sideplank"].includes(id)
     ? { min: 20, max: 30, unit: "segundos", rest: 60 }
-    : ["deadbug", "bird", "sideleg", "kickback"].includes(id)
+    : ["deadbug", "bird", "sideleg", "kickback", "split"].includes(id)
       ? { min: 8, max: 12, unit: "por lado", rest: 60 }
-      : ["abduction", "kickback", "calf", "seatedlateral", "legcurl"].includes(
-            id,
-          )
+      : [
+            "abduction",
+            "kickback",
+            "calf",
+            "seatedlateral",
+            "legcurl",
+            "legextension",
+          ].includes(id)
         ? { min: 12, max: 15, unit: "reps", rest: 75 }
         : { min: 8, max: 12, unit: "reps", rest: 120 };
 
@@ -488,32 +493,115 @@ Object.assign(E, {
   ],
 });
 
+Object.assign(E, {
+  hipthrust: [
+    "Hip thrust con apoyo en banca",
+    "Glúteos",
+    "",
+    [
+      "Bloqueá el respaldo plano y comprobá que la banca no se deslice ni se vuelque al apoyarte. Si el manual no admite este uso, elegí el puente en el piso.",
+      "Apoyá la espalda alta en el borde, con ambos pies firmes. Practicá primero sin carga.",
+      "Elevá la cadera sin arquear la espalda. Pausá arriba y bajá con control.",
+    ],
+    "Terminá con las costillas bajas y el movimiento de la cadera.",
+    "No apoyés el cuello ni cargués una banca inestable.",
+  ],
+  legextension: [
+    "Extensión de piernas con rodillo",
+    "Cuádriceps",
+    "",
+    [
+      "Usá el accesorio únicamente si el manual de tu banca confirma la extensión sentada y el montaje.",
+      "Fijá el pasador y el seguro del disco. Comprobá sin carga que el rodillo queda por encima de los tobillos y el eje cerca de las rodillas.",
+      "Estirá las piernas con control dentro de un rango cómodo y bajá lentamente.",
+    ],
+    "Empezá con el accesorio vacío y seguí los límites del manual.",
+    "No uses el accesorio si el eje no se alinea, falta el seguro o la banca se mueve.",
+  ],
+  split: [
+    "Sentadilla dividida",
+    "Cuádriceps y glúteos",
+    "",
+    [
+      "Colocá un pie adelante y otro atrás, ambos en el piso.",
+      "Empezá sin carga. Si ocupás equilibrio, sujetate a un apoyo fijo con una mano.",
+      "Bajá con control, empujá el piso con el pie delantero y completá el mismo número de repeticiones por lado.",
+    ],
+    "Mantené firme el pie delantero y la rodilla alineada con el pie.",
+    "No levantes el talón delantero ni acelerés la bajada.",
+  ],
+  pullover: [
+    "Pullover con mancuerna",
+    "Pecho y espalda",
+    "",
+    [
+      "Acostate a lo largo de la banca plana y sostené una mancuerna ligera con ambas manos sobre el pecho.",
+      "Con los codos ligeramente doblados, mové la mancuerna hacia atrás hasta un rango cómodo del hombro.",
+      "Volvé sobre el pecho con control y sin impulso de piernas.",
+    ],
+    "Mantené estables las costillas y la posición de los codos.",
+    "Evitá arquear la espalda o forzar el hombro.",
+  ],
+});
+
 const plans = {
   Yuran: [
-    ["Pecho y tríceps", ["chest", "incline", "lyingtri", "closepress"]],
-    ["Espalda y bíceps", ["drow", "bandpull", "preacher", "hammer"]],
+    ["Pecho y tríceps", ["chest", "incline", "lyingtri", "seatedlateral"]],
+    ["Espalda y bíceps", ["drow", "bandpull", "preacher", "pullover"]],
     [
       "Hombros y espalda alta",
       ["seatedpress", "seatedlateral", "rear", "bandpull"],
     ],
     [
       "Torso complementario ligero",
-      ["closepress", "drow", "seatedcurl", "lyingtri"],
+      ["closepress", "drow", "hammer", "lyingtri"],
     ],
   ],
   Ali: [
-    ["Cuádriceps y glúteos", ["goblet", "bridge", "sideleg", "calf", "plank"]],
+    [
+      "Cuádriceps y glúteos",
+      ["goblet", "legextension", "sideleg", "calf", "plank"],
+    ],
     [
       "Pecho, espalda y brazos",
       ["chest", "drow", "preacher", "lyingtri", "deadbug"],
     ],
-    [
-      "Femorales y glúteos",
-      ["rdl", "legcurl", "bridge", "kickback", "sideplank"],
-    ],
+    ["Femorales y glúteos", ["hipthrust", "rdl", "legcurl", "sideplank"]],
     [
       "Hombros y torso",
       ["incline", "seatedpress", "seatedlateral", "rear", "hammer"],
     ],
+  ],
+};
+
+// The roller is opt-in. The default movement keeps both feet on the floor.
+const benchOptions = {
+  legextension: {
+    fallback: "split",
+    initial: "split",
+    label: "Trabajo de cuádriceps",
+    prompt:
+      "Elegí el rodillo solo si el manual de tu banca confirma la extensión sentada.",
+  },
+  hipthrust: {
+    fallback: "bridge",
+    initial: "hipthrust",
+    label: "Trabajo de glúteos",
+    prompt:
+      "Si la banca se mueve o su manual no admite el apoyo, elegí el puente en el piso.",
+  },
+};
+const sessionFocus = {
+  Yuran: [
+    "Dos ángulos de press y trabajo de tríceps y hombro lateral.",
+    "Remo, pullover y trabajo de brazos. El remo reaparece el sábado para seguir el progreso.",
+    "Press de hombros y refuerzo de la espalda alta.",
+    "Torso ligero. Conservá tres a cuatro repeticiones en reserva.",
+  ],
+  Ali: [
+    "Sentadilla y trabajo de cuádriceps, glúteo lateral, pantorrilla y abdomen.",
+    "Empuje y tirón de torso, brazos y abdomen.",
+    "Hip thrust para glúteos, bisagra y curl para femorales, más abdomen.",
+    "Pecho inclinado, hombros y brazos.",
   ],
 };
