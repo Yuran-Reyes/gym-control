@@ -10,7 +10,7 @@ const {
   progression,
   platePairs,
 } = require("../core.js");
-const { nutritionDay, shoppingList } = require("../nutrition.js");
+const { nutritionDay, shoppingList, cycleIndex } = require("../nutrition.js");
 test("ISO dates, distinct training days and Monday rollover", () => {
   const logs = [
     { date: "2026-11-29", day: 0 },
@@ -127,7 +127,7 @@ test("15 daily menus and exact shopping aggregation across both profiles", () =>
     }
   }
   assert.ok(
-    Math.abs(nutritionDay(0, "Yuran").meals[0].totals[0] - 692.73) < 0.001,
+    Math.abs(nutritionDay(0, "Yuran").meals[0].totals[0] - 729.53) < 0.001,
   );
   assert.deepEqual(
     Object.fromEntries(shoppingList().map(({ key, grams }) => [key, grams])),
@@ -155,4 +155,24 @@ test("every active exercise has instructions, an alternative, and local licensed
         assert.ok(existsSync(`assets/demo/${id}.${ext}`), id);
     }
   assert.match(readFileSync("assets/demo/LICENSE.md", "utf8"), /public domain/);
+});
+
+test("calendar repeats across years and profiles get the appropriate dairy and drinks", () => {
+  assert.equal(cycleIndex("2027-01-01", "2026-12-02"), 0);
+  assert.equal(cycleIndex("2024-02-29", "2024-03-01"), 14);
+  for (let index = 0; index < 15; index++) {
+    const yuran = nutritionDay(index, "Yuran");
+    const ali = nutritionDay(index, "Ali");
+    assert.ok(
+      !yuran.meals.some((meal) =>
+        meal.ingredients.some((item) => item.key === "yogur"),
+      ),
+    );
+    assert.ok(
+      ali.meals.some((meal) =>
+        meal.ingredients.some((item) => item.key === "yogur"),
+      ),
+    );
+    assert.deepEqual(yuran.drinks, ali.drinks);
+  }
 });

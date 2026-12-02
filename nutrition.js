@@ -17,6 +17,7 @@ const INGREDIENTS = {
   pan: ["Pan integral", 252, 12.5, 42.7, 3.5],
   almendra: ["Almendras", 579, 21.2, 21.6, 49.9],
   naranja: ["Naranja sin cáscara", 47, 0.9, 11.8, 0.1],
+  cottage: ["Queso cottage bajo en grasa", 82, 11.1, 3.4, 2.3],
   yogur: ["Yogur griego natural sin grasa", 59, 10.2, 3.6, 0.4],
 };
 const RECIPES = {
@@ -30,6 +31,16 @@ const RECIPES = {
       yogur: [180, 155],
       almendra: [15, 12],
     },
+  ],
+  avenaHuevos: [
+    "Avena con banano y huevos",
+    "Cociná la avena con leche. Agregá banano y almendras. Serví con los huevos cocidos aparte.",
+    { avena: [72], leche: [240], banano: [120], almendra: [15], huevo: [100] },
+  ],
+  meriendaQueso: [
+    "Queso cottage, naranja y almendras",
+    "Serví el queso con la naranja en gajos y las almendras aparte.",
+    { cottage: [180], naranja: [175], almendra: [26] },
   ],
   pinto: [
     "Gallo pinto con huevos",
@@ -132,10 +143,38 @@ function recipe(id, profileIndex) {
   });
   return { name, method, ingredients, totals };
 }
+const YURAN_RECIPES = { avena: "avenaHuevos", merienda: "meriendaQueso" };
+const FRESCOS = [
+  [
+    "Agua con limón y hierbabuena",
+    "Agregá una rodaja de limón y hierbabuena al agua fría. Serví con hielo.",
+  ],
+  [
+    "Agua fría de jamaica",
+    "Prepará una infusión de flor de jamaica, colala y refrigerala. Serví con hielo.",
+  ],
+  [
+    "Agua con pepino y limón",
+    "Dejá reposar rodajas de pepino y limón en agua fría. Serví con hielo.",
+  ],
+];
+function cycleIndex(date, anchor) {
+  const offset = (Date.parse(date) - Date.parse(anchor)) / 86400000;
+  return ((offset % MENU.length) + MENU.length) % MENU.length;
+}
 function nutritionDay(index, profile) {
-  const meals = MENU[index].map((id) => recipe(id, profile === "Ali" ? 1 : 0));
+  const meals = MENU[index].map((id) =>
+    recipe(
+      profile === "Ali" ? id : YURAN_RECIPES[id] || id,
+      profile === "Ali" ? 1 : 0,
+    ),
+  );
   return {
     meals,
+    drinks: [
+      FRESCOS[index % FRESCOS.length],
+      FRESCOS[(index + 1) % FRESCOS.length],
+    ],
     totals: meals.reduce(
       (sum, meal) => sum.map((total, i) => total + meal.totals[i]),
       [0, 0, 0, 0],
@@ -162,4 +201,4 @@ function shoppingList() {
   );
 }
 if (typeof module !== "undefined")
-  module.exports = { nutritionDay, shoppingList };
+  module.exports = { nutritionDay, shoppingList, cycleIndex };
