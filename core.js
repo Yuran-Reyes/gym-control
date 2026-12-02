@@ -1,0 +1,311 @@
+const LB_PER_KG = 2.20462262185;
+const PROFILES = ["Yuran", "Ali"];
+const LEGACY_KEYS = [
+  "gymControlProfiles",
+  "ft2",
+  "ftProgress",
+  "ftStart",
+  "ali_plan_start_v2",
+  "ali_state_v2",
+  "ali_progress_v2",
+  "ali_progress",
+];
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isoLocal(date = new Date()) {
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+function dayNumber(date) {
+  return Date.parse(date + "T00:00:00Z") / 86400000;
+}
+function validDate(date) {
+  if (typeof date !== "string" || !DATE.test(date)) return false;
+  const day = dayNumber(date);
+  return (
+    Number.isFinite(day) &&
+    new Date(day * 86400000).toISOString().slice(0, 10) === date
+  );
+}
+function monday(date) {
+  const day = dayNumber(date);
+  return day - ((((day + 3) % 7) + 7) % 7);
+}
+function weeklySessions(logs, date) {
+  return new Set(
+    logs
+      .filter(
+        (log) =>
+          validDate(log.date) &&
+          monday(log.date) === monday(date) &&
+          Number.isInteger(log.day) &&
+          log.day >= 0 &&
+          log.day < 4,
+      )
+      .map((log) => log.day),
+  );
+}
+function validSet(set) {
+  return (
+    !!set &&
+    Number.isFinite(set.kg) &&
+    set.kg >= 0 &&
+    Number.isInteger(set.reps) &&
+    set.reps > 0 &&
+    set.reps <= 1000 &&
+    Number.isInteger(set.rir) &&
+    set.rir >= 0 &&
+    set.rir <= 10
+  );
+}
+function progression({ profile, id, day, logs, review, date, target, count }) {
+  const hold = "Mantené la carga y completá el rango con control.";
+  if (
+    profile === "Yuran" &&
+    (![
+      "chest",
+      "incline",
+      "drow",
+      "lyingtri",
+      "closepress",
+      "bandpull",
+      "row",
+      "preacher",
+      "hammer",
+      "seatedpress",
+      "seatedlateral",
+      "rear",
+      "seatedcurl",
+    ].includes(id) ||
+      day === 3)
+  )
+    return hold;
+  if (review?.fatigue === "high")
+    return "Priorizá la recuperación. Evitá aumentar la carga.";
+  if (
+    !review?.approved ||
+    !validDate(review.date) ||
+    review.date > date ||
+    dayNumber(date) - dayNumber(review.date) >= 28
+  )
+    return hold;
+  if (target.unit !== "reps") return hold;
+  const dates = new Map();
+  for (const log of logs
+    .filter((log) => log.date <= date)
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date))) {
+    const entry = log.entries.find((entry) => entry.id === id);
+    if (entry) dates.set(log.date, entry);
+  }
+  const recent = [...dates.values()].slice(-2);
+  if (
+    recent.length !== 2 ||
+    !recent.every(
+      (entry) =>
+        entry.sets.length >= count &&
+        entry.sets.every(
+          (set) =>
+            validSet(set) &&
+            set.kg > 0 &&
+            set.reps >= target.max &&
+            set.rir >= 2,
+        ),
+    )
+  )
+    return hold;
+  const load = recent[0].sets[0].kg;
+  if (
+    !recent.every((entry) =>
+      entry.sets.every((set) => Math.abs(set.kg - load) < 0.01),
+    )
+  )
+    return hold;
+  return "Dos sesiones al máximo del rango con reserva. Probá el menor incremento disponible solo si conservás la técnica.";
+}
+function platePairs() {
+  const combinations = new Map();
+  for (let ten = 0; ten <= 2; ten++) {
+    for (let five = 0; five <= 3; five++) {
+      for (let two = 0; two <= 3; two++) {
+        const load = ten * 20 + five * 10 + two * 5;
+        const plates = [
+          ...Array(ten).fill(10),
+          ...Array(five).fill(5),
+          ...Array(two).fill(2.5),
+        ];
+        if (
+          !combinations.has(load) ||
+          combinations.get(load).length > plates.length
+        )
+          combinations.set(load, plates);
+      }
+    }
+  }
+  return [...combinations].sort(([a], [b]) => a - b);
+}
+function record(value) {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+function blankPerson(date) {
+  return { start: date, logs: [], measure: [], meals: {}, draft: {} };
+}
+function validBackup(value) {
+  if (
+    !record(value?.people) ||
+    !Object.keys(value.people).every((name) => PROFILES.includes(name))
+  )
+    return false;
+  return Object.values(value.people).every(
+    (person) =>
+      record(person) &&
+      validDate(person.start) &&
+      Array.isArray(person.logs) &&
+      person.logs.every(
+        (log) =>
+          validDate(log?.date) &&
+          Number.isInteger(log.day) &&
+          Array.isArray(log.entries) &&
+          log.entries.every(
+            (entry) =>
+              typeof entry?.id === "string" &&
+              Array.isArray(entry.sets) &&
+              entry.sets.every(validSet),
+          ),
+      ) &&
+      Array.isArray(person.measure) &&
+      person.measure.every(
+        (entry) =>
+          validDate(entry?.date) &&
+          ["weight", "waist", "thigh", "hip", "chest", "arm"].every(
+            (key) => entry[key] == null || Number.isFinite(entry[key]),
+          ),
+      ) &&
+      (person.timer == null ||
+        (record(person.timer) &&
+          Number.isFinite(person.timer.end) &&
+          (person.timer.paused == null ||
+            Number.isFinite(person.timer.paused)))) &&
+      (person.legacyWorkouts == null ||
+        (Array.isArray(person.legacyWorkouts) &&
+          person.legacyWorkouts.every(record))) &&
+      (person.legacyWeights == null ||
+        (Array.isArray(person.legacyWeights) &&
+          person.legacyWeights.every(
+            (entry) => record(entry) && Array.isArray(entry.values),
+          ))) &&
+      record(person.draft) &&
+      Object.values(person.draft).every(
+        (sets) =>
+          Array.isArray(sets) &&
+          sets.every(
+            (set) =>
+              set == null ||
+              (record(set) &&
+                ["kg", "reps", "rir"].every(
+                  (key) => set[key] == null || Number.isFinite(set[key]),
+                )),
+          ),
+      ),
+  );
+}
+function migrate(store, state, date) {
+  const legacy = record(state.legacy) ? state.legacy : {};
+  const keys = [
+    ...LEGACY_KEYS,
+    ...Object.keys(store).filter((key) => key.startsWith("ali_ex_")),
+  ];
+  for (const key of keys) {
+    const raw = store.getItem(key);
+    if (raw !== null) legacy[key] ??= raw;
+  }
+  if (!Object.keys(legacy).length) return;
+  state.legacy = legacy;
+  if (state.legacyMigrated) return;
+  const source = (key) => {
+    try {
+      return JSON.parse(legacy[key]);
+    } catch {
+      return null;
+    }
+  };
+  function measurements(person, entries) {
+    if (!Array.isArray(entries)) return;
+    for (const entry of entries) {
+      if (!record(entry)) continue;
+      const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(entry.date);
+      const at = validDate(entry.date)
+        ? entry.date
+        : match
+          ? [
+              match[3],
+              match[2].padStart(2, "0"),
+              match[1].padStart(2, "0"),
+            ].join("-")
+          : null;
+      if (!validDate(at)) continue;
+      const measurement = { date: at };
+      for (const field of ["weight", "waist", "hip", "thigh", "chest", "arm"]) {
+        const value =
+          entry[field] ?? entry[{ weight: "w", waist: "wa", hip: "h" }[field]];
+        if (
+          value !== "" &&
+          value != null &&
+          Number.isFinite(Number(value)) &&
+          Number(value) > 0
+        )
+          measurement[field] = Number(value);
+      }
+      if (
+        Object.keys(measurement).length > 1 &&
+        !person.measure.some(
+          (item) =>
+            item.date === at &&
+            ["weight", "waist", "hip", "thigh", "chest", "arm"].every(
+              (key) => (item[key] || 0) === (measurement[key] || 0),
+            ),
+        )
+      )
+        person.measure.push(measurement);
+    }
+  }
+  const profiles = source("gymControlProfiles")?.profiles;
+  for (const name of PROFILES) {
+    const profile = profiles?.[name.toLowerCase()];
+    if (!record(profile) && name !== "Ali") continue;
+    const person = (state.people[name] ??= blankPerson(date));
+    measurements(person, profile?.measurements);
+    if (name === "Ali")
+      for (const key of ["ali_progress", "ali_progress_v2", "ftProgress"])
+        measurements(person, source(key));
+    if (Array.isArray(profile?.workouts)) {
+      person.legacyWorkouts = profile.workouts.filter((workout) =>
+        validDate(workout?.date),
+      );
+    }
+    if (record(profile?.weights)) {
+      person.legacyWeights = Object.values(profile.weights).flatMap((weight) =>
+        Array.isArray(weight?.history)
+          ? weight.history.filter(
+              (entry) => record(entry) && Array.isArray(entry.values),
+            )
+          : [],
+      );
+    }
+  }
+  state.legacyMigrated = true;
+}
+if (typeof module !== "undefined")
+  module.exports = {
+    isoLocal,
+    monday,
+    weeklySessions,
+    validSet,
+    validBackup,
+    migrate,
+    progression,
+    platePairs,
+  };

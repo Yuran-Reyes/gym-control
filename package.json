@@ -1,0 +1,25 @@
+{
+  "name": "gym-control-duo",
+  "version": "1.0.0",
+  "description": "Aplicación PWA para dos perfiles de entrenamiento",
+  "scripts": {
+    "test": "node --test test/*.test.cjs",
+    "test:browser": "playwright test",
+    "serve": "node test/server.cjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Yuran-Reyes/gym-control.git"
+  },
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/Yuran-Reyes/gym-control/issues"
+  },
+  "homepage": "https://github.com/Yuran-Reyes/gym-control#readme",
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@playwright/test": "^1.65.2",
+    "prettier": "^3.10.1"
+  },
+  "private": true
+}

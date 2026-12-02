@@ -1,0 +1,455 @@
+const { test, expect } = require("@playwright/test");
+const nav = (page, name) =>
+  page
+    .getByRole("navigation")
+    .getByRole("button", { name, exact: true })
+    .click();
+const profile = (page, name) =>
+  page.getByLabel("Perfil", { exact: true }).selectOption(name);
+const firstSession = async (page) => {
+  await nav(page, "Entrenar");
+  await page.getByRole("button", { name: "Abrir sesión" }).first().click();
+};
+test("mobile navigation, schedule, separate drafts, full workout and timer controls", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.clock.install({ time: new Date("2026-11-30T12:00:00") });
+  await page.goto("./");
+  await expect(
+    page.getByRole("heading", { name: "Hola, Yurán" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Entrenar ahora" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Pecho y tríceps" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Volver" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Descanso", exact: true }),
+  ).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "Abrir sesión" })).toHaveCount(
+    4,
+  );
+  for (const index of [1, 2, 3]) {
+    await page.getByRole("button", { name: "Abrir sesión" }).nth(index).click();
+    await expect(
+      page.getByRole("button", { name: "Técnica" }).first(),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Volver" }).click();
+  }
+  await page.getByRole("button", { name: "Abrir sesión" }).first().click();
+  await page
+    .getByRole("button", { name: "Guardar sesión", exact: true })
+    .click();
+  await expect(page.locator("#notice")).toContainText("Completá todas");
+  const series = page.locator("[data-series]");
+  for (const row of await series.all()) {
+    const fields = row.getByRole("spinbutton");
+    await fields.nth(0).fill("25");
+    await fields.nth(1).fill("12");
+    await fields.nth(2).fill("2");
+  }
+  await series.first().getByRole("button").click();
+  await expect(page.locator("#clock")).toHaveText("02:00");
+  await page.getByRole("button", { name: "Pausar" }).click();
+  await page.clock.fastForward(180000);
+  await expect(page.locator("#clock")).toHaveText("02:00");
+  await page.getByRole("button", { name: "+30 s" }).click();
+  await expect(page.locator("#clock")).toHaveText("02:30");
+  await page.getByRole("button", { name: "Continuar" }).click();
+  await page.clock.fastForward(151000);
+  await expect(page.locator("#timerStatus")).toHaveText("Descanso terminado");
+  await page.locator("#timer").getByRole("button", { name: "Cerrar" }).click();
+  await profile(page, "Ali");
+  await firstSession(page);
+  await expect(
+    page.getByRole("heading", { name: "Cuádriceps y glúteos" }),
+  ).toBeVisible();
+  await expect(page.locator("[data-series] input").first()).toHaveValue("");
+  await profile(page, "Yuran");
+  await page.reload();
+  await firstSession(page);
+  await expect(page.locator("[data-series] input").first()).toHaveValue("25");
+  await page
+    .getByRole("button", { name: "Guardar sesión", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Sesiones · 1" }),
+  ).toBeVisible();
+  await page.locator("summary").first().click();
+  await expect(page.getByText(/25 lb × 12 reps/).first()).toBeVisible();
+  await nav(page, "Inicio");
+  await expect(page.getByText("1/4")).toBeVisible();
+  await page.getByRole("button", { name: "Ver progreso" }).click();
+  await page.getByLabel("Peso (kg)").fill("76");
+  await page.getByLabel("Brazo (cm)").fill("35");
+  await page.getByRole("button", { name: "Guardar medición" }).click();
+  await expect(page.getByText(/76.*35/)).toBeVisible();
+  await profile(page, "Ali");
+  await firstSession(page);
+  const aliSeries = page
+    .locator("[data-series]")
+    .first()
+    .getByRole("spinbutton");
+  for (const [index, value] of ["0", "8", "2"].entries())
+    await aliSeries.nth(index).fill(value);
+  await page
+    .getByRole("button", { name: /Iniciar descanso/ })
+    .first()
+    .click();
+  await expect(page.locator("#timer")).toBeVisible();
+  await page.getByRole("button", { name: "Guardar sesión parcial" }).click();
+  await expect(page.getByText(/Día 1 · Parcial/)).toBeVisible();
+  await expect(page.getByText(/76.*35/)).toHaveCount(0);
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 850 });
+    for (const name of ["Inicio", "Entrenar", "Comidas", "Progreso", "Coach"]) {
+      await nav(page, name);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBeTruthy();
+    }
+  }
+  expect(errors).toEqual([]);
+});
+test("nutrition, shopping reset, review, plates and export/restore", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Ver alimentación" }).click();
+  const yurans = await page
+    .getByText(/kcal.*g proteína/)
+    .first()
+    .textContent();
+  await page.getByRole("button", { name: "Siguiente" }).click();
+  await expect(page.getByLabel("Día del menú")).toHaveValue("1");
+  await page.getByRole("button", { name: "Anterior" }).click();
+  await expect(page.getByLabel("Día del menú")).toHaveValue("0");
+  await page.getByLabel("Día del menú").selectOption("14");
+  await page.getByText("Ingredientes y preparación").first().click();
+  await expect(
+    page.getByText(/Cociná el huevo|Mezclá el arroz/).first(),
+  ).toBeVisible();
+  const checkbox = page.getByRole("checkbox").first();
+  await checkbox.check();
+  await page.reload();
+  await profile(page, "Ali");
+  await nav(page, "Comidas");
+  await expect(page.getByText(/kcal.*g proteína/).first()).not.toHaveText(
+    yurans,
+  );
+  await expect(checkbox).toBeChecked();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Iniciar nueva quincena" }).click();
+  await expect(checkbox).not.toBeChecked();
+  await nav(page, "Coach");
+  await page.locator("[name=fatigue]").selectOption("low");
+  await page.locator("[name=pain]").selectOption("yes");
+  await page.locator("[name=ready]").selectOption("yes");
+  await page.getByRole("button", { name: "Guardar evaluación" }).click();
+  await expect(
+    page.getByText("Suspendé los movimientos dolorosos y consultá."),
+  ).toBeVisible();
+  await page.getByLabel("Peso de la barra (lb)").fill("15");
+  await page.getByLabel("Peso total buscado (lb)").fill("38");
+  await page.getByRole("button", { name: "Calcular discos" }).click();
+  await expect(page.locator("#plates")).toContainText("35 lb totales");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Exportar respaldo" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("gym-duo-respaldo.json");
+  await page.getByLabel("Restaurar respaldo").setInputFiles({
+    name: "invalid.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"people":[]}'),
+  });
+  await expect(page.locator("#notice")).toContainText(
+    "registros locales se conservaron",
+  );
+  const restored = Buffer.from(
+    JSON.stringify({
+      people: {
+        Ali: {
+          start: "2026-12-02",
+          logs: [],
+          measure: [{ date: "2026-12-02", weight: 68 }],
+          draft: {},
+        },
+      },
+      who: "Ali",
+    }),
+  );
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByLabel("Restaurar respaldo").setInputFiles({
+    name: "valid.json",
+    mimeType: "application/json",
+    buffer: restored,
+  });
+  await expect(page.getByRole("heading", { name: "Hola, Ali" })).toBeVisible();
+  await expect(page.getByText("68 kg")).toBeVisible();
+});
+test("video playback for every active exercise, offline reload and service worker range requests", async ({
+  page,
+  context,
+}) => {
+  await page.goto("./");
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await expect
+    .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller))
+    .toBe(true);
+  const played = new Set();
+  for (const name of ["Yuran", "Ali"]) {
+    await profile(page, name);
+    for (let day = 0; day < 4; day++) {
+      await nav(page, "Entrenar");
+      await page.getByRole("button", { name: "Abrir sesión" }).nth(day).click();
+      for (const exercise of await page.locator("section.card").all()) {
+        const title = await exercise.getByRole("heading").textContent();
+        if (played.has(title)) continue;
+        played.add(title);
+        await exercise.getByRole("button", { name: "Técnica" }).click();
+        const video = page.locator("dialog video");
+        await expect(video).toBeVisible();
+        await video.evaluate(async (element) => {
+          element.muted = true;
+          await element.play();
+        });
+        await expect
+          .poll(() => video.evaluate((element) => element.currentTime))
+          .toBeGreaterThan(0);
+        await page
+          .getByRole("dialog")
+          .getByRole("button", { name: "Cerrar" })
+          .click();
+      }
+    }
+  }
+  expect(played.size).toBe(22);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Hola, Ali" })).toBeVisible();
+  await firstSession(page);
+  await page.getByRole("button", { name: "Técnica" }).first().click();
+  await page.locator("video").evaluate(async (element) => {
+    element.muted = true;
+    await element.play();
+  });
+  await expect
+    .poll(() =>
+      page.locator("video").evaluate((element) => element.currentTime),
+    )
+    .toBeGreaterThan(0);
+  expect(
+    await page.evaluate(async () => {
+      const r = await fetch("./assets/demo/goblet.webm", {
+        headers: { Range: "bytes=0-9" },
+      });
+      return [r.status, (await r.arrayBuffer()).byteLength];
+    }),
+  ).toEqual([206, 10]);
+});
+test("browser sync merges both devices and survives an offline write using simulated Supabase", async ({
+  browser,
+}) => {
+  const settings = { baseURL: "http://127.0.0.1:3173/gym-control/" };
+  const first = await browser.newContext(settings),
+    second = await browser.newContext(settings);
+  const owner = "00000000-0000-4000-8000-000000000001";
+  let row;
+  for (const context of [first, second])
+    await context.route("https://gym-example.supabase.co/**", async (route) => {
+      const req = route.request();
+      const headers = {
+        "access-control-allow-origin": "*",
+        "access-control-allow-headers": "*",
+        "access-control-allow-methods": "GET,POST,PATCH,OPTIONS",
+      };
+      const respond = (status, data) =>
+        route.fulfill({ status, headers, json: data });
+      if (req.method() === "OPTIONS") return respond(200, {});
+      const url = new URL(req.url());
+      if (url.pathname.startsWith("/auth/"))
+        return respond(200, {
+          user: { id: owner },
+          access_token: "test-token",
+          refresh_token: "test-refresh",
+        });
+      if (req.headers().authorization !== "Bearer test-token")
+        return respond(401, {});
+      if (req.method() === "GET") return respond(200, row ? [row] : []);
+      const data = req.postDataJSON();
+      if (req.method() === "POST") {
+        if (row) return respond(409, {});
+        row = { ...data, owner_id: owner, version: 1 };
+      } else {
+        if (url.searchParams.get("version") !== `eq.${row.version}`)
+          return respond(200, []);
+        row = { ...row, ...data };
+      }
+      return respond(200, [row]);
+    });
+  try {
+    const a = await first.newPage(),
+      b = await second.newPage();
+    for (const p of [a, b]) {
+      await p.goto("./");
+      await profile(p, "Ali");
+      await nav(p, "Coach");
+      await p.getByText("Conectar cuenta").click();
+      await expect(p.getByLabel("URL de Supabase")).toHaveValue(
+        /^https:\/\/.+\.supabase\.co$/,
+      );
+      await p.getByText("Configuración del servidor").click();
+      await p
+        .getByLabel("URL de Supabase")
+        .fill("https://gym-example.supabase.co");
+      await p.getByLabel("Clave publicable").fill("sb_publishable_fake");
+      await p.getByLabel("Correo").fill("test@example.test");
+      await p.getByLabel("Contraseña").fill("test-password");
+      await p.getByRole("checkbox").check();
+      await p.getByRole("button", { name: "Conectar y sincronizar" }).click();
+      await expect(p.locator("#syncStatus")).toHaveText("Sincronizado.");
+      expect(
+        await p.evaluate(() => JSON.stringify(localStorage)),
+      ).not.toContain("test-token");
+    }
+    await second.setOffline(true);
+    for (const [p, weight] of [
+      [a, "66"],
+      [b, "67"],
+    ]) {
+      await nav(p, "Progreso");
+      await p.getByLabel("Peso (kg)").fill(weight);
+      await p.getByRole("button", { name: "Guardar medición" }).click();
+    }
+    await expect.poll(() => row.payload.measure.length).toBe(1);
+    await second.setOffline(false);
+    await expect.poll(() => row.payload.measure.length).toBe(2);
+    await nav(a, "Coach");
+    await a.getByRole("button", { name: "Sincronizar ahora" }).click();
+    await expect(a.locator("#syncStatus")).toHaveText("Sincronizado.");
+    await nav(a, "Progreso");
+    await expect(a.getByText(/67/)).toBeVisible();
+    await nav(a, "Coach");
+    await a.getByRole("button", { name: "Cerrar sesión" }).click();
+    await expect(a.locator("#syncStatus")).toHaveText("Modo local");
+  } finally {
+    await first.close();
+    await second.close();
+  }
+});
+
+test("existing service worker upgrades after the old app closes and keeps local records", async ({
+  page,
+  context,
+}) => {
+  await page.goto("./test/legacy-shell.html");
+  await page.evaluate(async () => {
+    localStorage.setItem(
+      "gym-duo-v1",
+      JSON.stringify({
+        people: {
+          Yuran: {
+            start: "2026-12-02",
+            logs: [],
+            measure: [{ date: "2026-12-02", weight: 73 }],
+            draft: {},
+          },
+        },
+      }),
+    );
+    await caches.open("unrelated-cache");
+    await navigator.serviceWorker.register("./legacy-worker.js", {
+      scope: "../",
+    });
+    await navigator.serviceWorker.ready;
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(() => navigator.serviceWorker.controller?.scriptURL),
+    )
+    .toContain("legacy-worker.js");
+  await page.goto("./");
+  await expect(page.getByText("73 kg")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        async () =>
+          (await navigator.serviceWorker.getRegistration())?.waiting?.scriptURL,
+      ),
+    )
+    .toMatch(/\/sw\.js$/);
+  await page.goto("about:blank");
+  const upgraded = await context.newPage();
+  await upgraded.goto("./");
+  await expect
+    .poll(() =>
+      upgraded.evaluate(() => navigator.serviceWorker.controller?.scriptURL),
+    )
+    .toMatch(/\/sw\.js$/);
+  await expect(upgraded.getByText("73 kg")).toBeVisible();
+  const keys = await upgraded.evaluate(() => caches.keys());
+  expect(keys).toContain("unrelated-cache");
+  expect(keys).not.toContain("gym-duo-test-legacy");
+});
+
+test("progression cues compare two days, honor fatigue and keep Saturday light", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-12-02T12:00:00") });
+  await page.addInitScript(() => {
+    if (localStorage.getItem("gym-duo-v1")) return;
+    const sets = [
+      { kg: 10, reps: 12, rir: 2 },
+      { kg: 10, reps: 12, rir: 2 },
+    ];
+    localStorage.setItem(
+      "gym-duo-v1",
+      JSON.stringify({
+        who: "Yuran",
+        people: {
+          Yuran: {
+            start: "2026-11-27",
+            measure: [],
+            draft: {},
+            logs: ["2026-11-27", "2026-11-30"].map((date) => ({
+              date,
+              day: 0,
+              entries: [
+                { id: "chest", sets },
+                { id: "closepress", sets },
+              ],
+            })),
+            review: { date: "2026-12-02", approved: true, fatigue: "low" },
+          },
+        },
+      }),
+    );
+  });
+  await page.goto("./");
+  await firstSession(page);
+  await expect(page.getByText(/Probá el menor incremento/)).toHaveCount(2);
+  await page.getByRole("button", { name: "Técnica" }).first().click();
+  await page.getByText("Historial de este ejercicio").click();
+  await expect(page.getByRole("dialog").getByText(/22.05 lb/)).toHaveCount(2);
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Cerrar" })
+    .click();
+  await nav(page, "Entrenar");
+  await page.getByRole("button", { name: "Abrir sesión" }).nth(3).click();
+  await expect(page.getByText(/Probá el menor incremento/)).toHaveCount(0);
+  await nav(page, "Coach");
+  await page.locator("[name=fatigue]").selectOption("high");
+  await page.locator("[name=pain]").selectOption("no");
+  await page.locator("[name=ready]").selectOption("yes");
+  await page.getByRole("button", { name: "Guardar evaluación" }).click();
+  await firstSession(page);
+  await expect(page.getByText(/Evitá aumentar la carga/)).toHaveCount(4);
+});

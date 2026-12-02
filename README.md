@@ -1,2 +1,46 @@
-# Gym Control Duo
-Subir archivos de este ZIP a la raíz del repositorio y publicar GitHub Pages. Datos locales independientes por perfil, exportables desde Coach. La versión anterior usaba claves distintas; no se migra historial automáticamente. No subir respaldos privados a GitHub. Los objetivos nutricionales son orientativos y no equivalen a cálculo exacto de recetas. Las consultas de video requieren internet y no son demostraciones verificadas. No contiene IA ni sincronización remota. La rutina de rodilla requiere autorización clínica específica.
+# Gym Control DUO
+
+PWA de entrenamiento en casa para dos perfiles. GitHub Pages sirve la app estática desde la raíz de `main` bajo `/gym-control/`.
+
+## Uso
+
+- **Entrenar** muestra cuatro sesiones y tres días de descanso por perfil. Marcá cada serie para iniciar el cronómetro. Podés guardar una sesión parcial. La carga registrada corresponde al total en libras. El cronómetro usa la hora de finalización para mantener la cuenta tras cambiar de pantalla o recargar. Los avisos de sonido y vibración dependen del navegador y de que la app se mantenga activa.
+- **Progreso** muestra sesiones, series y mediciones por perfil. **Coach** incluye evaluación de recuperación, calculadora de discos simétricos, respaldo y sincronización opcional. Las sugerencias de aumento requieren dos fechas de entrenamiento comparables y recuperación reciente. La aplicación excluye la prescripción de rehabilitación.
+- **Comidas** muestra 15 días con porciones por perfil y totales calculados por receta. Son estimaciones con alimentos genéricos. La lista suma los gramos de porción comestible para ambas personas. Los pesos marcados como cocidos o escurridos se ajustan en la tienda según rendimiento. Los cálculos no fijan un déficit energético clínico ni consideran alergias.
+- La primera visita requiere conexión. Después de verificar que se instaló el service worker, se pueden consultar rutinas, reproducir secuencias y registrar datos sin red. Para activar una nueva versión, cerrá las pestañas de esta app y volvé a abrirla.
+
+## Datos y migración
+
+La actualización conserva la clave `gym-duo-v1`, incluidos registros, mediciones y borradores. Las cargas nuevas y anteriores se muestran en libras, manteniendo la representación histórica en almacenamiento. En el mismo origen, se buscan las claves antiguas conocidas y se importan las mediciones y el historial que tienen estructura recuperable. Los ejercicios sin registro numérico y otros formatos antiguos permanecen en el archivo del respaldo, sin inventar fechas, unidades ni resultados. Al cambiar de origen se necesita un respaldo. Exportá uno antes de reinstalar o limpiar los datos del navegador.
+
+El selector local de perfiles está pensado para un dispositivo de confianza. Exportar genera un JSON privado sin cifrado. Nunca lo adjuntés a un issue o pull request.
+
+## Sincronización con Supabase
+
+1. En un proyecto Supabase administrado por ustedes, ejecutá `supabase/schema.sql` en el SQL Editor.
+2. Creá y confirmá dos cuentas distintas en Authentication. Cada cuenta queda vinculada a un perfil con la primera sincronización.
+3. En **Coach → Conectar cuenta**, usá la URL `https://<proyecto>.supabase.co`, la clave **publicable** y el correo y contraseña de ese perfil. Repetí en el segundo dispositivo.
+4. Para aceptar el despliegue, usá datos ficticios. Registrá una sesión y una medición en cada dispositivo, probá una escritura sin conexión y comprobá su llegada al reconectar. Confirmá que la segunda cuenta tiene un historial independiente.
+
+El cliente usa HTTPS, guarda los tokens en memoria y vincula cada perfil local con la cuenta autenticada. La base aplica control de acceso por fila y combina registros creados en otros dispositivos mediante escrituras con versión. Se sincronizan las sesiones, evaluaciones y mediciones. Borradores, cronómetro, compras y el archivo bruto de versiones anteriores permanecen locales. Al cerrar o recargar la página se debe volver a iniciar sesión. La app conserva registros locales al cerrar sesión.
+
+## Pruebas
+
+```sh
+npm ci
+npm test
+npx playwright install chromium
+npm run test:browser
+npm run serve
+```
+
+Servidor de prueba en `http://127.0.0.1:3173/gym-control/`. `CHROMIUM_PATH` permite usar el Chromium del sistema. `TEST_BROWSER=webkit` selecciona WebKit si está instalado y tiene sus dependencias.
+
+Las pruebas ejecutan PostgreSQL con PGlite para validar RLS, permisos y control de versión. Playwright verifica la app con dos navegadores aislados y un servicio de sincronización simulado. El comportamiento del servidor alojado requiere la prueba de aceptación anterior. Para publicar una actualización, incrementá el identificador de caché en `sw.js`, ejecutá ambas suites y comprobá en el dominio de Pages la nueva versión, la migración desde la anterior y una recarga sin conexión.
+
+## Referencias y licencias
+
+- [Hevy](https://help.hevyapp.com/hc/en-us/articles/35385404949143-Rest-Timer-Default-Rest-Timer-How-to-Add-Adjust-Volume-and-Sound) y [Strong](https://help.strongapp.io/article/229-my-first-workout) estudiados para registro por serie y descanso automático. [Strong](https://help.strongapp.io/article/237-about-exercise-detail) también inspira el historial por ejercicio.
+- [Fitbod](https://help.fitbod.me/hc/en-us/articles/360004429814-How-Fitbod-Creates-Your-Workout) para uso de equipo, historial y recuperación en las recomendaciones. [JEFIT](https://www.jefit.com/) para calendario, técnica y progresión.
+- Las demostraciones son secuencias de dos fotografías reales. La referencia fija del repositorio y la licencia Unlicense están en [assets/demo](assets/demo/). Cada ejercicio enlaza a las fotos originales. Cuando la foto muestra una variante, la pantalla lo indica.
+- Valores nutricionales de referencia comparables con [USDA FoodData Central](https://fdc.nal.usda.gov/). [USDA FSIS](https://ask.fsis.usda.gov/article/How-do-I-handle-leftovers-safely) para conservación y [NIH ODS](https://ods.od.nih.gov/factsheets/ExerciseAndAthleticPerformance-HealthProfessional/) para orientación de suplementos.
