@@ -302,6 +302,10 @@ test("browser sync merges both devices and survives an offline write using simul
       await profile(p, "Ali");
       await nav(p, "Coach");
       await p.getByText("Conectar cuenta").click();
+      await expect(p.getByLabel("URL de Supabase")).toHaveValue(
+        /^https:\/\/.+\.supabase\.co$/,
+      );
+      await p.getByText("Configuración del servidor").click();
       await p
         .getByLabel("URL de Supabase")
         .fill("https://gym-example.supabase.co");

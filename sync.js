@@ -1,3 +1,8 @@
+// This publishable key identifies the public client. Row access requires a user session.
+const defaultSyncConfig = {
+  url: "https://keunnodwqazmaxapwzgf.supabase.co",
+  key: "sb_publishable_s14AFth0RKmsnyVNB0kqlA_tM0eI3bM",
+};
 const syncConfigKey = "gym-duo-sync-config";
 let syncSession,
   syncTimeout,
@@ -5,9 +10,12 @@ let syncSession,
 let syncMessage = "";
 function configForProfile() {
   try {
-    return JSON.parse(localStorage.getItem(syncConfigKey)) || {};
+    return {
+      ...defaultSyncConfig,
+      ...JSON.parse(localStorage.getItem(syncConfigKey)),
+    };
   } catch {
-    return {};
+    return defaultSyncConfig;
   }
 }
 function syncPanel() {
@@ -23,8 +31,8 @@ function syncPanel() {
           button("Cerrar sesión", "disconnectSync()")
         : `
     <details><summary>Conectar cuenta</summary><form onsubmit="connectSync(event)">
-    <label>URL de Supabase<input name="url" type="url" value="${esc(config.url || "")}" required></label>
-    <label>Clave publicable<input name="key" value="${esc(config.key || "")}" autocomplete="off" required></label>
+    <details><summary>Configuración del servidor</summary><label>URL de Supabase<input name="url" type="url" value="${esc(config.url || "")}" required></label>
+    <label>Clave publicable<input name="key" value="${esc(config.key || "")}" autocomplete="off" required></label></details>
     <label>Correo<input name="email" type="email" autocomplete="username" required></label>
     <label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label>
     <label class="check"><input type="checkbox" required>Sincronizar los registros de este perfil con la cuenta indicada.</label><button class="primary">Conectar y sincronizar</button>
