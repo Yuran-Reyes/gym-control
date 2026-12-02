@@ -1,11 +1,653 @@
-const $=id=>document.getElementById(id), key='gym-duo-v1';let state;try{state=JSON.parse(localStorage.getItem(key))||{}}catch{state={}};state.people??={};state.shop??={};let who=state.who||'Yuran',page='Inicio',day=0,foodWeek=0;const today=()=>(()=>{let d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`})();function person(){return state.people[who]??=( {start:today(),logs:[],measure:[],meals:{},draft:{}} )}function save(){state.who=who;localStorage.setItem(key,JSON.stringify(state))}const base=()=>who==='Ali'?64.1:82.45,goal=()=>who==='Ali'?60.5:78;function week(){return Math.max(1,Math.floor((new Date(today()+'T12:00:00')-new Date(person().start+'T12:00:00'))/604800000)+1)||1}function done(){return new Set(person().logs.filter(x=>x.week===week()).map(x=>x.day)).size}function sets(){let u=person(),r=u.review;return who==='Yuran'&&day===3?2:r?.fatigue==='high'?2:r?.approved&&u.logs.length>=8?3:2}function last(id){return [...person().logs].reverse().flatMap(x=>x.entries).find(x=>x.id===id)}function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function btn(t,act){return `<button class="primary" onclick="${act}">${t}</button>`}function go(p){page=p;render();window.scrollTo(0,0)}function render(){const u=person();save();$('profile').value=who;$('nav').innerHTML=['Inicio','Entrenar','Comidas','Progreso','Coach'].map(p=>`<button class="${page===p?'active':''}" onclick="go('${p}')">${p}</button>`).join('');let h='';if(page==='Inicio'){let w=u.measure.at(-1)?.weight??base();h=`<section class="hero"><small>PROGRAMA PERSONAL · SEMANA ${week()}</small><h1>Hola, ${who==='Ali'?'Ali':'Yurán'}</h1><p>Menos grasa. Más fuerza.</p>${btn('Entrenar ahora',"nextWorkout()")}</section><div class="grid"><div class="card"><small>Peso actual</small><div class="metric">${w} kg</div>Meta ${goal()} kg</div><div class="card"><small>Sesiones esta semana</small><div class="metric">${done()}/4</div><progress max="4" value="${done()}"></progress></div></div><div class="card"><h2>Tu siguiente paso</h2><p>${who==='Ali'?'Prioridad: piernas y glúteos.':'Prioridad: torso y protección de rodilla.'}</p>${btn('Ver alimentación',"go('Comidas')")}</div>`}if(page==='Entrenar'){h='<h1>Tu entrenamiento</h1><p class="muted">4 sesiones · descanso entre días de piernas · 5 min de calentamiento suave</p>'+plans[who].map((x,i)=>`<div class="card"><small>${schedule[i]} · DÍA ${i+1}</small><h2>${x[0]}</h2><p>${x[1].length} ejercicios · 2–3 series según fase</p>${btn('Abrir sesión',`openDay(${i})`)}</div>`).join('');h+=recovery();if(who==='Yuran')h+='<div class="card warn"><b>Rodilla: trabajo clínico pendiente</b><p>Fortalecer muslo según indicaciones de fisioterapia. Sin saltos ni progresión automática de piernas. Bicicleta suave solo si autorizada y tolerada.</p></div>'}if(page==='Sesión'){let x=plans[who][day];h=`<button onclick="go('Entrenar')">Volver</button><h1>${x[0]}</h1><p>Descansá 60–120 s entre series. Registrá libras totales (incluidas barras si conocés su peso) usados en el ejercicio y repeticiones.</p>`+x[1].map(id=>{let rx=prescription(id),prev=last(id),d=u.draft[day+'-'+id]||[];return `<div class="card"><div class="line"><h3>${E[id][0]}</h3><button onclick="tech('${id}')">Técnica</button></div><p><b>${sets()} × ${rx.min}–${rx.max} ${rx.unit}</b> · descanso ${rx.rest} s</p><small>${prev?'Última sesión: '+prev.sets.map(s=>(s.kg*2.20462262).toFixed(1)+' lb × '+s.reps).join(' / '):'Empezá ligero, dejando 3 repeticiones en reserva.'}</small><p>${person().review?.approved&&person().review?.fatigue!=='high'&&prev&&prev.sets.length>=sets()&&prev.sets.every(s=>s.reps>=rx.max&&s.rir>=2)?'Podés probar el menor incremento disponible si mantenés técnica.':'Mantené carga y buscá el rango indicado con control.'}</p><div class="set"><small>#</small><small>lb</small><small>${rx.unit}</small><small>Reserva</small></div>${Array.from({length:sets()},(_,i)=>`<div class="set"><b>${i+1}</b>${['kg','reps','rir'].map((k,j)=>`<input aria-label="${k} serie ${i+1}" type="number" min="0" max="${j===0?220:j===1?100:10}" step="${j===0?.25:1}" value="${k==='kg'&&d[i]?.[k]!=null?+(d[i][k]*2.20462262).toFixed(2):d[i]?.[k]??''}" placeholder="${j===0?'0':j===1?'12':'3'}" oninput="draft('${id}',${i},'${k}',this.value)" onchange="autoRest('${id}',${i})">`).join('')}</div>`).join('')}<button class="restbtn" onclick="startRest(${rx.rest})">Iniciar descanso · ${rx.rest} s</button></div>`}).join('')+btn('Guardar sesión completa','finish()')}if(page==='Comidas'){let f=foodWeek?foods2:foods;h=`<h1>Menú en pareja</h1><div class="grid"><div class="card"><small>Yurán · objetivo provisional</small><b>2100 kcal · 160 g proteína</b></div><div class="card"><small>Ali · objetivo provisional</small><b>1600 kcal · 120 g proteína</b></div></div><div class="line"><button onclick="foodWeek=0;render()">Semana 1</button><button onclick="foodWeek=1;render()">Semana 2</button></div><div class="card"><h2>Semana ${foodWeek+1} · lunes a viernes</h2><table><tr><th>Alimento</th><th>Yurán</th><th>Ali</th></tr>${f.map((a,i)=>`${(foodWeek?[0,4,6,11,13]:[0,4,6,11,13]).includes(i)?'<tr><th colspan="3">'+({0:'Desayuno',4:'Merienda',6:'Almuerzo',11:'Merienda tarde',13:'Cena'}[i])+'</th></tr>':''}<tr><td>${a[0]}</td><td>${a[1]}</td><td>${a[2]}</td></tr>`).join('')}</table><p class="muted">Porciones orientativas, macros no verificados por receta. Carnes y arroz pesados cocidos. Fines de semana aparte.</p></div><div class="card"><h2>Compras quincenales</h2>${['Pollo crudo 4.2 kg','Carne magra cruda 3.8 kg','Huevos 50','Atún 1.1 kg escurrido','Leche 3 L','Arroz 1.5 kg','Frijoles secos 1 kg','Avena 600 g','Papas 1.5 kg','Tortillas 25','Pan integral 20 rebanadas','Vegetales 6 kg','Manzanas 10','Bananos 18','Naranjas 20','Aguacate 350 g pulpa','Almendras 175 g','Maní 175 g','Whey 10 porciones','Aceite 100 g'].map((a,i)=>`<label><input style="width:auto" type="checkbox" ${state.shop[i]?'checked':''} onchange="state.shop[${i}]=this.checked;save()"> ${a}</label>`).join('')}<button onclick="state.shop={};save();render()">Nueva quincena</button></div><div class="card">Preparar cada domingo. Refrigerar a 4 °C o menos y congelar jueves/viernes desde el domingo. Descongelar en refrigeradora. Recalentar a 74 °C.</div>`}if(page==='Progreso'){h=`<h1>Tu progreso</h1><div class="card"><form onsubmit="measure(event)"><label>Peso (kg)<input name="weight" type="number" min="30" max="250" step=".01" required></label><label>Cintura (cm)<input name="waist" type="number" min="40" max="200" step=".1"></label><label>Muslo (cm)<input name="thigh" type="number" min="20" max="120" step=".1"></label><label>Cadera (cm)<input name="hip" type="number" min="40" max="200" step=".1"></label><button class="primary">Guardar medición</button></form></div><div class="card"><h2>Historial</h2><p>Inicio: ${base()} kg</p>${u.measure.map(m=>`<p>${esc(m.date)} · ${m.weight} kg · cintura ${m.waist||'—'} · muslo ${m.thigh||'—'} · cadera ${m.hip||'—'}</p>`).join('')}<h3>Sesiones guardadas: ${u.logs.length}</h3>${u.logs.slice().reverse().map(l=>`<p>${esc(l.date)} · Día ${l.day+1} · ${l.entries.length} ejercicios</p>`).join('')}</div>`}if(page==='Coach'){h=`<h1>Coach</h1><div class="card"><h2>${u.logs.length<8?'Adaptación':'Progresión'}</h2><p>El volumen aumenta de 2 a 3 series después de 8 sesiones y una evaluación favorable de recuperación. Subí carga solo si todas las series alcanzan el límite superior del rango con 2 o más en reserva. Si hay dolor, no progreses.</p><p>Revisión cada cuatro semanas: comparar promedio de peso, cintura y fuerza. Mantener alimentación si mejoran; si no, revisar cumplimiento y consultar antes de reducir calorías.</p><p>No hay pérdida localizada de grasa. Dormí 7–9 horas.</p></div><div class="card"><h2>Datos y respaldo</h2><p>Tus registros se guardan en este navegador. Exportá un respaldo para trasladarlos a otro dispositivo. La restauración reemplaza los datos locales; no hay sincronización automática ni IA remota.</p><button onclick="backup()">Exportar respaldo</button><label>Restaurar respaldo<input type="file" accept="application/json" onchange="restore(this)"></label></div>`}if(page==='Coach'||page==='Comidas')h+=supplements();if(page==='Coach')h+=reviewPanel()+recovery();$('app').innerHTML=h}function openDay(i){day=i;go('Sesión')}function draft(id,i,k,v){let a=person().draft[day+'-'+id]??=[];a[i]??={};a[i][k]=v===''?null:Number(v)/(k==='kg'?2.20462262:1);save()}function finish(){let u=person(),entries=plans[who][day][1].map(id=>({id,sets:(u.draft[day+'-'+id]||[]).slice(0,sets())}));if(entries.some(e=>e.sets.length!==sets()||Array.from({length:sets()},(_,i)=>e.sets[i]).some(s=>!s||!Number.isFinite(s.kg)||s.kg<0||s.kg>100||!Number.isInteger(s.reps)||s.reps<1||s.reps>100||!Number.isInteger(s.rir)||s.rir<0||s.rir>10)))return alert('Completá todas las series con valores válidos.');if(u.logs.some(l=>l.date===today()&&l.day===day)&&!confirm('Ya registraste este día hoy. ¿Guardar otra sesión?'))return;u.logs.push({date:today(),week:week(),day,entries});entries.forEach(e=>delete u.draft[day+'-'+e.id]);save();$('timer').hidden=true;go('Inicio')}function tech(id){let x=E[id];$('modal').innerHTML=`<div class="line"><h2>${x[0]}</h2><button onclick="document.getElementById('modal').close()">Cerrar</button></div><img src="assets/guide-${id}.svg" alt="Esquema de ${x[0]}" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><p hidden class="warn">Demostración visual aún no disponible. Consultá las instrucciones siguientes; no improvises si desconocés la técnica.</p><p class="muted">Esquema técnico de referencia · movimiento lento y controlado.</p><ol>${x[3].map(s=>'<li>'+s+'</li>').join('')}</ol><p><b>Clave:</b> ${x[4]}</p><p><b>Evitar:</b> ${x[5]}</p>`;$('modal').showModal()}function measure(e){e.preventDefault();let f=new FormData(e.target);person().measure.push({date:today(),weight:+f.get('weight'),waist:+f.get('waist'),thigh:+f.get('thigh'),hip:+f.get('hip')});save();render()}function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));a.download='gym-duo-respaldo.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}async function restore(input){try{let s=JSON.parse(await input.files[0].text());if(!s.people||typeof s.people!=='object'||!['Ali','Yuran'].every(k=>!s.people[k]||Array.isArray(s.people[k].logs)&&Array.isArray(s.people[k].measure)&&s.people[k].draft))throw Error();if(!confirm('Esto reemplazará los registros locales. ¿Continuar?'))return;state=s;state.shop??={};save();render()}catch{alert('Respaldo inválido')}}$('profile').onchange=e=>{who=e.target.value;restEnd=0;restLeft=0;restPaused=false;$('timer').hidden=true;go('Inicio')};render();if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+const $ = (id) => document.getElementById(id);
+const KEY = "gym-duo-v1";
+const today = () => isoLocal();
+let state;
+try {
+  state = JSON.parse(localStorage.getItem(KEY));
+} catch {
+  // Leave original storage untouched until the user recovers it.
+}
+const unreadable = localStorage.getItem(KEY) !== null && !validBackup(state);
+if (!validBackup(state)) state = { people: {}, shop: {} };
+state.shop = record(state.shop) ? state.shop : {};
+migrate(localStorage, state, today());
 
-function recovery(){return `<div class="card"><h2>Descanso y recuperación</h2><p>Lunes, martes, jueves y sábado: entrenamiento. Miércoles, viernes y domingo: descanso.</p><p>${who==='Yuran'?'Sábado: torso ligero, dejá 3–4 repeticiones en reserva. Si hay fatiga del torso, omití esa sesión. Trabajo de muslo y bicicleta solo con autorización específica; no saltos.':'Lunes y jueves: piernas; martes y sábado: torso. En descanso, caminata suave o movilidad cómoda 15–25 minutos si es posible.'}</p><p>Dormí 7–9 horas. Calentá 5–8 minutos con movimientos suaves y una serie ligera de cada ejercicio principal. Descansá 2–3 minutos entre ejercicios exigentes. No entrenés al fallo durante adaptación.</p><p>Dolor agudo, bloqueo, inflamación o inestabilidad: suspendé y consultá. Cada 4 semanas revisá fuerza, cintura, peso y recuperación; si hay fatiga persistente, reducí series durante una semana.</p></div>`}
-function supplements(){return `<div class="card"><h2>Suplementos y hábitos</h2><p><b>Creatina monohidratada: ${who==='Ali'?3:5} g diarios.</b> Mezclá con agua o comida, a cualquier hora, también en descanso. No requiere fase de carga. Puede aumentar el peso por agua muscular.</p><p><b>Whey:</b> una porción según etiqueta (normalmente 20–25 g de proteína) cuando falte proteína para la meta diaria. Después de entrenar o como merienda; no es obligatorio tomarla inmediatamente.</p><p>Objetivo de proteína: ${who==='Ali'?120:160} g/día incluyendo alimentos. Agua durante el día según sed, calor y ejercicio. No quemadores de grasa. Consultá antes de suplementar si hay enfermedad renal, embarazo, lactancia o medicación relevante.</p></div>`}
-let restEnd=0,restLeft=0,restPaused=false;function startRest(sec){notified=false;restEnd=Date.now()+sec*1000;restPaused=false;restLeft=sec;$('timer').hidden=false;tickRest()}let notified=false;function tickRest(){if($('timer').hidden)return;if(!restPaused)restLeft=Math.max(0,Math.ceil((restEnd-Date.now())/1000));$('clock').textContent=String(Math.floor(restLeft/60)).padStart(2,'0')+':'+String(restLeft%60).padStart(2,'0');$('timerStatus').textContent=restLeft===0?'Descanso terminado':restPaused?'En pausa':'Recuperación entre series';$('pauseRest').textContent=restPaused?'Continuar':'Pausar';if(restLeft===0&&!notified){notified=true;navigator.vibrate?.(250)}}function toggleRest(){if(restLeft===0)return;if(restPaused){restEnd=Date.now()+restLeft*1000;restPaused=false}else{restPaused=true}tickRest()}function addRest(){notified=false;if(restPaused)restLeft+=30;else restEnd=Math.max(Date.now(),restEnd)+30000;tickRest()}setInterval(tickRest,250);
-
-function reviewPanel(){let u=person(),r=u.review, due=!r||Date.now()-Date.parse(r.date+'T12:00:00')>=28*86400000;return `<div class="card"><h2>Evaluación de recuperación</h2><p>${due?'Evaluación disponible':'Última evaluación: '+esc(r.date)} · ${u.logs.length} sesiones registradas.</p><form onsubmit="reviewSave(event)"><label>Fatiga<select name="fatigue"><option value="low">Normal, recuperado</option><option value="high">Alta o persistente</option></select></label><label>¿Dolor o inestabilidad?<select name="pain"><option value="yes">Sí</option><option value="no">No</option></select></label><label>¿Completás las series con buena técnica y reserva?<select name="ready"><option value="no">Todavía no</option><option value="yes">Sí</option></select></label><button class="primary">Actualizar programa</button></form><p>${r?esc(r.message):'Completá la evaluación antes de aumentar volumen.'}</p></div>`}function reviewSave(e){e.preventDefault();let f=new FormData(e.target),u=person(),pain=f.get('pain')==='yes',fatigue=f.get('fatigue'),approved=!pain&&fatigue==='low'&&f.get('ready')==='yes'&&u.logs.length>=8;u.review={date:today(),fatigue:pain?'high':fatigue,approved,message:pain?'Suspendé los movimientos dolorosos y consultá.':approved?'Progresión habilitada: tres series en sesiones principales.': 'Mantener dos series y reevaluar recuperación.'};save();render()}
-
-function autoRest(id,i){const a=person().draft[day+'-'+id]?.[i];if(a&&Number.isFinite(a.kg)&&a.kg>=0&&Number.isInteger(a.reps)&&a.reps>0&&Number.isInteger(a.rir)&&a.rir>=0&&a.rir<=10&&a.reps<=100&&a.kg<=100&&!a.restStarted){a.restStarted=true;save();startRest(prescription(id).rest)}}
-
-function nextWorkout(){const u=person(),completed=new Set(u.logs.filter(l=>l.week===week()).map(l=>l.day));const i=plans[who].findIndex((_,i)=>!completed.has(i));if(i<0){go('Entrenar');return}openDay(i)}
+let who = PROFILES.includes(state.who) ? state.who : "Yuran";
+let page = "Inicio",
+  day = 0,
+  menuIndex = 0,
+  audio;
+const person = () => (state.people[who] ??= blankPerson(today()));
+const displayName = () => (who === "Ali" ? "Ali" : "Yurán");
+const lb = (kg) => Number((kg * LB_PER_KG).toFixed(2));
+const completed = () => weeklySessions(person().logs, today());
+const esc = (value) =>
+  String(value ?? "").replace(
+    /[&<>"']/g,
+    (char) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[char],
+  );
+function save({ remote = false } = {}) {
+  try {
+    if (unreadable) throw new Error();
+    state.who = who;
+    localStorage.setItem(KEY, JSON.stringify(state));
+    if (!remote) scheduleSync();
+    return true;
+  } catch {
+    notice("El navegador no pudo guardar. Exportá un respaldo antes de salir.");
+    return false;
+  }
+}
+function notice(message) {
+  $("notice").textContent = message;
+}
+function button(label, action, primary = false) {
+  return `<button type="button" ${primary ? 'class="primary"' : ""} onclick="${action}">${label}</button>`;
+}
+function go(next) {
+  page = next;
+  render();
+  window.scrollTo(0, 0);
+}
+function render() {
+  $("profile").value = who;
+  $("nav").innerHTML = ["Inicio", "Entrenar", "Comidas", "Progreso", "Coach"]
+    .map(
+      (name) =>
+        `<button ${page === name || (page === "Sesión" && name === "Entrenar") ? 'aria-current="page"' : ""} onclick="go('${name}')">${name}</button>`,
+    )
+    .join("");
+  const views = {
+    Inicio: home,
+    Entrenar: training,
+    Sesión: session,
+    Comidas: food,
+    Progreso: progress,
+    Coach: coach,
+  };
+  $("app").innerHTML = views[page]();
+  tickRest();
+}
+function home() {
+  const done = completed().size;
+  const latest = person()
+    .measure.slice()
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .find((item) => item.weight > 0);
+  return `<section class="hero"><div class="hero-copy"><small>ENTRENAMIENTO EN CASA</small><h1>Hola, ${displayName()}</h1>
+    <p>${who === "Ali" ? "Fuerza de piernas, glúteos, abdomen y brazos." : "Fuerza de torso con trabajo complementario."}</p>
+    ${button(done === 4 ? "Ver semana" : "Entrenar ahora", "nextWorkout()", true)}</div>
+    <img src="assets/demo/chest.jpg" alt="Press de pecho con mancuernas" width="420" height="270"></section>
+    <div class="grid"><section class="card"><small>Sesiones esta semana</small><div class="metric">${done}/4</div>
+    <progress aria-label="Sesiones de esta semana" max="4" value="${done}"></progress></section>
+    <section class="card"><small>Último peso</small><div class="metric">${latest ? `${latest.weight} kg` : "—"}</div>${button("Ver progreso", "go('Progreso')")}</section></div>
+    <section class="card"><h2>Próxima comida</h2><p>Recetas, preparación del domingo y compras para dos.</p>${button("Ver alimentación", "go('Comidas')")}</section>`;
+}
+const calendar = [
+  "Lunes",
+  "Martes",
+  "Miércoles",
+  "Jueves",
+  "Viernes",
+  "Sábado",
+  "Domingo",
+];
+const sessionDays = [0, 1, 3, 5];
+function training() {
+  const done = completed();
+  const weekday = dayNumber(today()) - monday(today());
+  return `<h1>Tu entrenamiento</h1><p class="muted">Cuatro sesiones por semana</p>
+    <div class="schedule">${calendar
+      .map((name, index) => {
+        const slot = sessionDays.indexOf(index);
+        return `<div class="card" ${weekday === index ? 'aria-current="date"' : ""}><small>${name}${weekday === index ? " · Hoy" : ""}</small>
+        <h2>${slot < 0 ? "Descanso" : plans[who][slot][0]}</h2>
+        ${slot < 0 ? "" : `<p>${done.has(slot) ? "Registrada esta semana" : `${plans[who][slot][1].length} ejercicios`}</p>${button("Abrir sesión", `openDay(${slot})`, true)}`}</div>`;
+      })
+      .join("")}</div>${recovery()}`;
+}
+function nextWorkout() {
+  const done = completed();
+  const weekday = dayNumber(today()) - monday(today());
+  const current = sessionDays.indexOf(weekday);
+  const next =
+    current >= 0 && !done.has(current)
+      ? current
+      : plans[who].findIndex((_, index) => !done.has(index));
+  if (current < 0 || next < 0) go("Entrenar");
+  else openDay(next);
+}
+function openDay(index) {
+  day = index;
+  go("Sesión");
+}
+function setCount() {
+  const user = person();
+  const review = user.review;
+  return (
+    user.draftCounts?.[day] ??
+    (who === "Yuran" && day === 3
+      ? 2
+      : review?.approved &&
+          review.fatigue !== "high" &&
+          user.logs.length >= 8 &&
+          dayNumber(today()) - dayNumber(review.date) < 28
+        ? 3
+        : 2)
+  );
+}
+function orderedLogs() {
+  return person()
+    .logs.slice()
+    .reverse()
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+function session() {
+  const [name, ids] = plans[who][day];
+  const user = person();
+  const count = setCount();
+  return `${button("Volver", "go('Entrenar')")}<h1>${name}</h1>
+    <p>Registrá la carga total en lb. Para mancuernas, sumá ambas. Si el ejercicio usa solo tu peso o una banda, indicá 0 lb. Reserva significa cuántas repeticiones más podrías hacer.</p>
+    ${ids
+      .map((id) => {
+        const target = prescription(id),
+          draft = user.draft[`${day}-${id}`] || [];
+        const previous = orderedLogs()
+          .flatMap((log) => log.entries)
+          .find((entry) => entry.id === id && entry.sets.length);
+        const advice = progression({
+          profile: who,
+          id,
+          day,
+          logs: user.logs,
+          review: user.review,
+          date: today(),
+          target,
+          count,
+        });
+        return `<section class="card"><div class="line"><h2>${E[id][0]}</h2>${button("Técnica", `tech('${id}')`)}</div>
+        <p><strong>${count} × ${target.min}–${target.max} ${target.unit}</strong> · descanso ${target.rest} s</p>
+        <p class="muted">${previous ? "Última sesión · " + previous.sets.map((set) => `${lb(set.kg)} lb × ${set.reps}`).join(" / ") : "Empezá ligero y dejá repeticiones en reserva."}</p>
+        <p>${advice}</p>
+        <div class="set" aria-hidden="true"><small>#</small><small>lb</small><small>${target.unit}</small><small>Reserva</small><span></span></div>
+        ${Array.from({ length: count }, (_, index) => {
+          const set = draft[index];
+          return `<div class="set" data-exercise="${id}" data-series="${index}">
+            <b>${index + 1}</b>
+            ${[
+              ["kg", "Libras", 0, "any"],
+              ["reps", target.unit, 1, 1],
+              ["rir", "Reserva", 0, 1],
+            ]
+              .map(
+                ([key, label, min, step]) =>
+                  `<input aria-label="${label} · ${E[id][0]} · serie ${index + 1}" type="number" min="${min}" ${key === "rir" ? 'max="10"' : key === "reps" ? 'max="1000"' : ""} step="${step}" inputmode="${key === "kg" ? "decimal" : "numeric"}" value="${set?.[key] == null ? "" : key === "kg" ? lb(set.kg) : set[key]}" oninput="editSet('${id}',${index},'${key}',this.value)">`,
+              )
+              .join("")}
+            <button type="button" aria-label="Completar serie ${index + 1} de ${E[id][0]}" aria-pressed="${set?.complete === true}" onclick="completeSet('${id}',${index},this)">✓</button>
+          </div>`;
+        }).join("")}
+        ${button(`Iniciar descanso · ${target.rest} s`, `startRest(${target.rest})`)}
+      </section>`;
+      })
+      .join("")}
+    ${button("Guardar sesión", "finish()", true)} ${button("Guardar sesión parcial", "finish(true)")}`;
+}
+function readDraft(id, index) {
+  return person().draft[`${day}-${id}`]?.[index];
+}
+function editSet(id, index, key, value) {
+  const user = person();
+  const count = setCount();
+  (user.draftCounts ??= {})[day] = count;
+  const sets = (user.draft[`${day}-${id}`] ??= []);
+  sets[index] ??= {};
+  const set = sets[index];
+  set[key] =
+    value === "" ? null : Number(value) / (key === "kg" ? LB_PER_KG : 1);
+  set.complete = false;
+  document
+    .querySelector(`[data-exercise="${id}"][data-series="${index}"] button`)
+    .setAttribute("aria-pressed", "false");
+  save();
+}
+function completeSet(id, index, control) {
+  const set = readDraft(id, index);
+  if (!validSet(set))
+    return notice(
+      "Completá libras, repeticiones o segundos y reserva para marcar la serie.",
+    );
+  set.complete = !set.complete;
+  control.setAttribute("aria-pressed", String(set.complete));
+  save();
+  if (set.complete) startRest(prescription(id).rest);
+}
+function finish(partial = false) {
+  const user = person();
+  const entries = plans[who][day][1].map((id) => ({
+    id,
+    sets: Array.from({ length: setCount() }, (_, index) =>
+      readDraft(id, index),
+    ).filter(validSet),
+  }));
+  if (!partial && entries.some((entry) => entry.sets.length !== setCount()))
+    return notice("Completá todas las series o guardá una sesión parcial.");
+  if (!entries.some((entry) => entry.sets.length))
+    return notice("Agregá al menos una serie válida.");
+  if (
+    user.logs.some((log) => log.date === today() && log.day === day) &&
+    !confirm("Ya registraste este día hoy. ¿Guardar otra sesión?")
+  )
+    return;
+  user.logs.push({
+    id: crypto.randomUUID(),
+    date: today(),
+    day,
+    partial,
+    entries: entries
+      .filter((entry) => entry.sets.length)
+      .map((entry) => ({
+        id: entry.id,
+        sets: entry.sets.map(({ kg, reps, rir }) => ({ kg, reps, rir })),
+      })),
+  });
+  for (const id of plans[who][day][1]) delete user.draft[`${day}-${id}`];
+  if (user.draftCounts) delete user.draftCounts[day];
+  delete user.timer;
+  if (save()) notice("Sesión guardada.");
+  go("Progreso");
+}
+function tech(id) {
+  const exercise = E[id];
+  const source = MEDIA[id];
+  const history = orderedLogs()
+    .flatMap((log) =>
+      log.entries
+        .filter((entry) => entry.id === id)
+        .map((entry) => ({
+          date: log.date,
+          result: entry.sets
+            .map(
+              (set) =>
+                `${lb(set.kg)} lb × ${set.reps} ${prescription(id).unit}`,
+            )
+            .join(" / "),
+        })),
+    )
+    .slice(0, 8);
+  $("modal").innerHTML =
+    `<div class="line"><h2>${exercise[0]}</h2>${button("Cerrar", "closeTechnique()")}</div>
+    ${
+      source
+        ? `<video controls playsinline preload="metadata" loop poster="assets/demo/${id}.jpg" aria-label="Secuencia fotográfica de ${exercise[0]}">
+      <source src="assets/demo/${id}.webm" type="video/webm">
+      <source src="assets/demo/${id}.mp4" type="video/mp4">
+      <p>Tu navegador no pudo reproducir la secuencia. <a href="assets/demo/${id}.jpg">Ver la fotografía</a>.</p>
+    </video>
+    <p class="muted">Secuencia de posiciones. ${DEMO_NOTES[id] || ""}</p>`
+        : ""
+    }
+    <ol>${exercise[3].map((step) => `<li>${step}</li>`).join("")}</ol>
+    <p><strong>Clave</strong> · ${exercise[4]}</p><p><strong>Evitar</strong> · ${exercise[5]}</p>
+    <p><strong>Alternativa</strong> · ${ALTERNATIVES[id] || "Reducí el recorrido dentro de un rango cómodo."}</p>
+    ${
+      history.length
+        ? `<details><summary>Historial de este ejercicio</summary>${history
+            .map((item) => `<p>${esc(item.date)} · ${item.result}</p>`)
+            .join("")}</details>`
+        : ""
+    }
+    ${source ? `<a href="https://github.com/yuhonas/free-exercise-db/tree/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/exercises/${source}" target="_blank" rel="noopener">Fotos y licencia de origen</a>` : ""}`;
+  $("modal").showModal();
+}
+function closeTechnique() {
+  $("modal").close();
+}
+$("modal").addEventListener("close", () => $("modal").replaceChildren());
+const nutrientText = (values) =>
+  values
+    .map(
+      (value, i) =>
+        `${Math.round(value)} ${["kcal", "g proteína", "g carbohidratos", "g grasa"][i]}`,
+    )
+    .join(" · ");
+function food() {
+  const active = nutritionDay(menuIndex, who);
+  const start = state.shopStart || today();
+  const next = new Date((dayNumber(start) + 15) * 86400000)
+    .toISOString()
+    .slice(0, 10);
+  return `<h1>Alimentación</h1><p>Plan de 15 días · porciones de ${displayName()}. Valores estimados a partir de ingredientes y pesos comestibles.</p>
+    <div class="card"><div class="line">${button("Anterior", "changeMeal(-1)")}${button("Siguiente", "changeMeal(1)")}</div>
+    <label>Día del menú<select onchange="menuIndex=Number(this.value);render()">
+    ${MENU.map((_, index) => `<option value="${index}" ${menuIndex === index ? "selected" : ""}>Día ${index + 1} · ${calendar[(dayNumber(start) - monday(start) + index) % 7]}</option>`).join("")}</select></label>
+    <strong>${nutrientText(active.totals)}</strong></div>
+    ${active.meals
+      .map(
+        (
+          meal,
+          index,
+        ) => `<section class="card"><small>${["Desayuno", "Almuerzo", "Merienda", "Cena"][index]}</small><h2>${meal.name}</h2><p>${nutrientText(meal.totals)}</p>
+      <details><summary>Ingredientes y preparación</summary><ul>${meal.ingredients.map((item) => `<li>${item.grams} g · ${item.label}</li>`).join("")}</ul><p>${meal.method}</p></details></section>`,
+      )
+      .join("")}
+    <p class="muted">Los valores cambian según la marca y la preparación. <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener">Composición de alimentos del USDA</a>.</p>
+    <section class="card"><h2>Preparación del domingo</h2><p>Porcioná los ingredientes cocidos y etiquetá los recipientes. Refrigerá dentro de dos horas a 4 °C o menos. Congelá desde el domingo las porciones que superarían 3–4 días refrigeradas. Descongelá en refrigeradora y recalentá sobras a 74 °C.</p>
+    <a href="https://ask.fsis.usda.gov/article/How-do-I-handle-leftovers-safely" target="_blank" rel="noopener">Guía del USDA</a></section>
+    <section class="card"><h2>Compras para dos</h2><p>Ciclo de 15 días · próxima compra ${next}. Los gramos corresponden a la porción comestible en el estado indicado. Para comprar carnes crudas o granos secos, ajustá por el rendimiento de tu preparación.</p>
+    ${shoppingList()
+      .map(
+        (item) =>
+          `<label class="check"><input type="checkbox" ${state.shop[item.key] ? "checked" : ""} onchange="checkShopping('${item.key}',this.checked)">${item.label} · ${item.grams.toLocaleString("es-CR")} g</label>`,
+      )
+      .join("")}
+    ${button("Iniciar nueva quincena", "newShopping()")}</section>${supplements()}`;
+}
+function changeMeal(step) {
+  menuIndex = (menuIndex + step + MENU.length) % MENU.length;
+  render();
+}
+function checkShopping(key, value) {
+  state.shopStart ??= today();
+  state.shop[key] = value;
+  save();
+}
+function newShopping() {
+  if (!confirm("¿Reiniciar la lista de compras para los próximos 15 días?"))
+    return;
+  state.shopStart = today();
+  state.shop = {};
+  menuIndex = 0;
+  save();
+  render();
+}
+const measures = [
+  ["weight", "Peso (kg)"],
+  ["waist", "Cintura (cm)"],
+  ["hip", "Cadera (cm)"],
+  ["thigh", "Muslo (cm)"],
+  ["chest", "Pecho (cm)"],
+  ["arm", "Brazo (cm)"],
+];
+function progress() {
+  const user = person();
+  return `<h1>Progreso</h1><section class="card"><h2>Nueva medición</h2>
+    <form onsubmit="measure(event)"><div class="grid">${measures
+      .map(
+        ([key, label]) =>
+          `<label>${label}<input name="${key}" type="number" min="1" max="350" step=".01" inputmode="decimal"></label>`,
+      )
+      .join("")}</div>
+    <button class="primary">Guardar medición</button></form></section>
+    <section class="card"><h2>Mediciones</h2>${
+      user.measure.length
+        ? user.measure
+            .slice()
+            .reverse()
+            .sort((a, b) => b.date.localeCompare(a.date))
+            .map(
+              (item) =>
+                `<p><strong>${esc(item.date)}</strong> · ${measures
+                  .filter(([key]) => item[key] > 0)
+                  .map(([key, label]) => `${label} ${item[key]}`)
+                  .join(" · ")}</p>`,
+            )
+            .join("")
+        : "<p>Aún no hay mediciones.</p>"
+    }</section>
+    <section class="card"><h2>Sesiones · ${user.logs.length}</h2>${
+      orderedLogs()
+        .map(
+          (
+            log,
+          ) => `<details><summary>${esc(log.date)} · Día ${log.day + 1}${log.partial ? " · Parcial" : ""}</summary>
+      ${log.entries
+        .map(
+          (
+            entry,
+          ) => `<p><strong>${esc(Object.hasOwn(E, entry.id) ? E[entry.id][0] : entry.id)}</strong><br>
+      ${entry.sets.map((set) => `${lb(set.kg)} lb × ${set.reps} ${Object.hasOwn(E, entry.id) ? prescription(entry.id).unit : "reps"} · reserva ${set.rir}`).join("<br>")}</p>`,
+        )
+        .join("")}
+      </details>`,
+        )
+        .join("") || "<p>Aún no hay sesiones.</p>"
+    }</section>
+    ${
+      user.legacyWorkouts?.length || user.legacyWeights?.length
+        ? `<section class="card"><h2>Registros de versiones anteriores</h2>
+      ${(user.legacyWorkouts || []).map((item) => `<p>${esc(item.date)} · ${esc(item.title || "Entrenamiento")}</p>`).join("")}
+      ${(user.legacyWeights || []).map((item) => `<p>${esc(item.date)} · ${esc(item.name)} · ${item.values.map(esc).join(" / ")} (unidad original)</p>`).join("")}</section>`
+        : ""
+    }`;
+}
+function measure(event) {
+  event.preventDefault();
+  const data = new FormData(event.target);
+  const values = Object.fromEntries(
+    measures
+      .filter(([key]) => data.get(key) !== "")
+      .map(([key]) => [key, Number(data.get(key))]),
+  );
+  if (!Object.keys(values).length)
+    return notice("Ingresá al menos una medición.");
+  person().measure.push({ id: crypto.randomUUID(), date: today(), ...values });
+  if (save()) notice("Medición guardada.");
+  render();
+}
+function recovery() {
+  return `<section class="card"><h2>Recuperación</h2><p>${
+    who === "Yuran"
+      ? "El sábado usá trabajo ligero y dejá 3–4 repeticiones en reserva."
+      : "Separá los días de piernas. En días de descanso podés caminar a un ritmo cómodo."
+  }</p><p>La rehabilitación y cualquier carga indicada por un profesional se gestionan con tu equipo tratante. Calentá con movimientos cómodos y una serie ligera. Si sentís dolor agudo, inflamación, bloqueo o inestabilidad, suspendé el ejercicio y consultá.</p></section>`;
+}
+function supplements() {
+  return `<section class="card"><h2>Proteína y creatina</h2><p>Contá la proteína de los alimentos. Un suplemento de proteína es opcional y puede completar lo que falte según la etiqueta.</p>
+    <p>La creatina monohidratada puede ayudar en esfuerzos breves y repetidos. En estudios con adultos suele usarse entre 3 y 5 g al día. Puede aumentar el peso por retención de agua en el músculo. Si tenés una cirugía programada o tomás medicación, consultá al equipo clínico antes de empezar.</p>
+    <a href="https://ods.od.nih.gov/factsheets/ExerciseAndAthleticPerformance-HealthProfessional/" target="_blank" rel="noopener">Referencia del NIH</a></section>`;
+}
+function coach() {
+  return `<h1>Coach</h1><section class="card"><h2>Evaluación de recuperación</h2><p>${person().review ? esc(person().review.message) : "Completá la evaluación antes de probar incrementos."}</p>
+    <form onsubmit="reviewSave(event)">
+      <label>¿Cómo está tu recuperación?<select name="fatigue" required><option value="">Elegí una opción</option><option value="low">Normal</option><option value="high">Fatiga alta</option></select></label>
+      <label>¿Tuviste dolor o inestabilidad?<select name="pain" required><option value="">Elegí una opción</option><option value="yes">Sí</option><option value="no">No</option></select></label>
+      <label>¿Completaste las series con buena técnica y reserva?<select name="ready" required><option value="">Elegí una opción</option><option value="yes">Sí</option><option value="no">No</option></select></label>
+      <button class="primary">Guardar evaluación</button>
+    </form></section>
+    <section class="card"><h2>Calculadora de discos</h2><p>Banca Athletic Works MTDP-1007P-1, set Life Sport de 100 lb, barras, mancuernas, bandas y cuerda.</p><p>4 × 10 lb · 6 × 5 lb · 6 × 2,5 lb. Configuración simétrica para una barra.</p>
+      <form onsubmit="calcPlates(event)"><label>Peso de la barra (lb)<input name="bar" required type="number" min="0" step="any"></label>
+      <label>Peso total buscado (lb)<input name="total" required type="number" min="0" step="any"></label><button>Calcular discos</button></form>
+      <p id="plates" aria-live="polite"></p></section>
+    ${syncPanel()}
+    <section class="card"><h2>Respaldo local</h2><p>El respaldo incluye los dos perfiles, las compras y el archivo de versiones anteriores. Guardalo en un lugar privado.</p>
+    ${button("Exportar respaldo", "backup()")}<label>Restaurar respaldo<input type="file" accept="application/json,.json" onchange="restore(this)"></label></section>
+    ${recovery()}${supplements()}`;
+}
+function calcPlates(event) {
+  event.preventDefault();
+  const data = new FormData(event.target),
+    bar = Number(data.get("bar")),
+    total = Number(data.get("total"));
+  const choice = platePairs()
+    .filter(([load]) => load <= total - bar)
+    .at(-1);
+  $("plates").textContent = choice
+    ? `${choice[0] + bar} lb totales · por lado: ${choice[1].join(" + ") || "sin discos"}${choice[1].length ? " lb" : ""}`
+    : "El peso buscado es menor que el de la barra.";
+}
+function reviewSave(event) {
+  event.preventDefault();
+  const form = new FormData(event.target);
+  const pain = form.get("pain") === "yes";
+  const fatigue = pain ? "high" : form.get("fatigue");
+  const approved = fatigue === "low" && form.get("ready") === "yes";
+  person().review = {
+    date: today(),
+    fatigue,
+    approved,
+    updatedAt: new Date().toISOString(),
+    message: pain
+      ? "Suspendé los movimientos dolorosos y consultá."
+      : approved
+        ? "Recuperación favorable durante 28 días. Evaluá la progresión ejercicio por ejercicio."
+        : "Mantené la carga y reevaluá la recuperación.",
+  };
+  save();
+  render();
+}
+function backup() {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(state)], { type: "application/json" }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "gym-duo-respaldo.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function restore(input) {
+  if (!input.files.length) return;
+  try {
+    const restored = JSON.parse(await input.files[0].text());
+    if (restored?.profiles && !restored.people) {
+      const legacy = {
+        people: {},
+        legacy: { gymControlProfiles: JSON.stringify(restored) },
+      };
+      migrate(localStorage, legacy, today());
+      Object.assign(restored, legacy);
+      delete restored.profiles;
+    }
+    if (!validBackup(restored) || !validDate(restored.shopStart || today()))
+      throw new Error();
+    if (
+      !confirm(
+        "Esto reemplazará los registros locales. ¿Ya exportaste un respaldo?",
+      )
+    )
+      return;
+    if (syncSession)
+      return notice(
+        "Cerrá la sesión de sincronización antes de restaurar un archivo.",
+      );
+    restored.shop = record(restored.shop) ? restored.shop : {};
+    localStorage.setItem(KEY, JSON.stringify(restored));
+    location.reload();
+  } catch {
+    notice(
+      "El archivo no se pudo restaurar. Tus registros locales se conservaron.",
+    );
+    input.value = "";
+  }
+}
+function unlockAudio() {
+  try {
+    audio ??= new AudioContext();
+    if (audio.state === "suspended") audio.resume().catch(() => {});
+  } catch {
+    // Visual alert is always available.
+  }
+}
+function startRest(seconds) {
+  unlockAudio();
+  person().timer = { end: Date.now() + seconds * 1000 };
+  save();
+  tickRest();
+}
+function restSeconds(timer) {
+  return Math.max(
+    0,
+    timer.paused ?? Math.ceil((timer.end - Date.now()) / 1000),
+  );
+}
+function tickRest() {
+  const timer = person().timer;
+  $("timer").hidden = !timer;
+  document.body.classList.toggle("resting", !!timer);
+  if (!timer) return;
+  const left = restSeconds(timer);
+  $("clock").textContent = [Math.floor(left / 60), left % 60]
+    .map((value) => String(value).padStart(2, "0"))
+    .join(":");
+  $("pauseRest").textContent = timer.paused != null ? "Continuar" : "Pausar";
+  $("pauseRest").disabled = left === 0;
+  const status =
+    left === 0
+      ? "Descanso terminado"
+      : timer.paused != null
+        ? "En pausa"
+        : "Descanso entre series";
+  if ($("timerStatus").textContent !== status)
+    $("timerStatus").textContent = status;
+  if (left || timer.alerted) return;
+  timer.alerted = true;
+  navigator.vibrate?.(250);
+  if (audio?.state === "running") {
+    const oscillator = audio.createOscillator(),
+      gain = audio.createGain();
+    gain.gain.value = 0.16;
+    oscillator.frequency.value = 660;
+    oscillator.connect(gain).connect(audio.destination);
+    oscillator.start();
+    oscillator.stop(audio.currentTime + 0.25);
+  }
+  save();
+}
+function toggleRest() {
+  const timer = person().timer;
+  if (!timer || !restSeconds(timer)) return;
+  if (timer.paused != null) {
+    unlockAudio();
+    timer.end = Date.now() + timer.paused * 1000;
+    delete timer.paused;
+  } else timer.paused = restSeconds(timer);
+  save();
+  tickRest();
+}
+function addRest() {
+  const timer = person().timer;
+  if (!timer) return;
+  unlockAudio();
+  if (timer.paused != null) timer.paused += 30;
+  else timer.end = Math.max(timer.end, Date.now()) + 30000;
+  timer.alerted = false;
+  save();
+  tickRest();
+}
+function closeRest() {
+  delete person().timer;
+  save();
+  tickRest();
+}
+function init() {
+  $("profile").onchange = (event) => {
+    if (syncSession) disconnectSync();
+    who = event.target.value;
+    menuIndex = 0;
+    if ($("modal").open) closeTechnique();
+    save();
+    go("Inicio");
+  };
+  state.shopStart = validDate(state.shopStart || "")
+    ? state.shopStart
+    : today();
+  menuIndex =
+    (((dayNumber(today()) - dayNumber(state.shopStart)) % MENU.length) +
+      MENU.length) %
+    MENU.length;
+  render();
+  save();
+  setInterval(tickRest, 250);
+  if ("serviceWorker" in navigator)
+    navigator.serviceWorker.register("./sw.js").catch(() => {
+      notice("La instalación sin conexión no está disponible todavía.");
+    });
+}

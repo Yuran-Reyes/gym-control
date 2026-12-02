@@ -1,1 +1,92 @@
-const C='gym-duo-20261202-v6';self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(["./", "./index.html", "./app.js", "./data.js", "./manifest.json", "./assets/guide-abduction.svg", "./assets/guide-rdl.svg", "./assets/guide-drow.svg", "./assets/guide-calf.svg", "./assets/guide-goblet.svg", "./assets/guide-seatedpress.svg", "./assets/guide-incline.svg", "./assets/guide-lyingtri.svg", "./assets/guide-deadbug.svg", "./assets/guide-bridge.svg", "./assets/guide-seatedcurl.svg", "./assets/guide-plank.svg", "./assets/guide-sideplank.svg", "./assets/guide-kickback.svg", "./assets/guide-legcurl.svg", "./assets/guide-chest.svg", "./assets/guide-seatedlateral.svg"])).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('gym-duo-')&&k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));self.addEventListener('fetch',e=>{if(e.request.method==='GET'&&new URL(e.request.url).origin===self.location.origin)e.respondWith(fetch(e.request).then(r=>{if(r.ok){let copy=r.clone();caches.open(C).then(c=>c.put(e.request,copy))}return r}).catch(()=>caches.match(e.request)))})
+importScripts("./media.js");
+const CACHE = "gym-duo-v8-20261202";
+const SHELL = [
+  "./",
+  "./index.html",
+  "./style.css",
+  "./core.js",
+  "./data.js",
+  "./nutrition.js",
+  "./app.js",
+  "./sync.js",
+  "./start.js",
+  "./media.js",
+  "./manifest.json",
+  "./assets/icons/192.png",
+  "./assets/icons/512.png",
+  ...Object.keys(MEDIA).flatMap((id) => [
+    `./assets/demo/${id}.jpg`,
+    `./assets/demo/${id}.webm`,
+    `./assets/demo/${id}.mp4`,
+  ]),
+];
+const urls = new Set(
+  SHELL.map((path) => new URL(path, self.registration.scope).href),
+);
+const videoContent = async (request, response) => {
+  const bytes = await response.arrayBuffer();
+  const size = bytes.byteLength;
+  const match = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range"));
+  const start = match?.[1]
+    ? Number(match[1])
+    : Math.max(0, size - Number(match?.[2]));
+  const end =
+    match?.[1] && match[2] ? Math.min(size - 1, Number(match[2])) : size - 1;
+  if (!match || (!match[1] && !match[2]) || !(start <= end && start < size)) {
+    return new Response(null, {
+      status: 416,
+      headers: { "Content-Range": `bytes */${size}` },
+    });
+  }
+  return new Response(bytes.slice(start, end + 1), {
+    status: 206,
+    headers: {
+      "Content-Type": request.url.endsWith(".mp4") ? "video/mp4" : "video/webm",
+      "Content-Range": `bytes ${start}-${end}/${size}`,
+      "Content-Length": String(end - start + 1),
+      "Accept-Ranges": "bytes",
+    },
+  });
+};
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE).then((cache) =>
+      cache.addAll(
+        SHELL.map(
+          (path) =>
+            new Request(new URL(path, self.registration.scope), {
+              cache: "reload",
+            }),
+        ),
+      ),
+    ),
+  );
+});
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith("gym-duo-") && key !== CACHE)
+            .map((key) => caches.delete(key)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  );
+});
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET" || !urls.has(request.url)) return;
+  event.respondWith(
+    (async () => {
+      const cache = await caches.open(CACHE);
+      const cached = await cache.match(request.url);
+      if (!cached) return fetch(request);
+      if (/\.(webm|mp4)$/.test(request.url) && request.headers.has("range"))
+        return videoContent(request, cached);
+      return cached;
+    })(),
+  );
+});
