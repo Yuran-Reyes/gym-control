@@ -1,5 +1,5 @@
 importScripts("./media.js");
-const CACHE = "gym-duo-v11-rutinas";
+const CACHE = "gym-duo-v12-preparacion";
 const SHELL = [
   "./",
   "./index.html",
