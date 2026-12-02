@@ -349,3 +349,62 @@ summary {
 .meal-week button[aria-pressed="true"] small {
   color: inherit;
 }
+
+.today-hero {
+  min-height: 300px;
+  border-color: #667f43;
+}
+.today-hero h2 {
+  margin-bottom: 16px;
+}
+.today-week .line {
+  align-items: baseline;
+  margin-bottom: 12px;
+}
+.today-week h2 {
+  margin: 0;
+}
+.today-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin: 12px 0;
+}
+.today-days span {
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.today-days .planned {
+  color: var(--text);
+  background: #293126;
+}
+.today-days .done {
+  color: #15210a;
+  background: var(--accent);
+}
+.today-days span[aria-current="date"] {
+  border-color: var(--accent);
+}
+.today-food dl {
+  margin: 0 0 12px;
+}
+.today-food dl div {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr;
+  gap: 8px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.today-food dt {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.today-food dd {
+  margin: 0;
+  font-weight: 650;
+}

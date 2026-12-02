@@ -195,14 +195,19 @@ function batchIngredients(index, mealIndex) {
   );
   return combineIngredients(meals).map((item) => ({
     ...item,
-    grams: item.grams * 7,
+    grams: item.grams * 5,
   }));
+}
+function isMealPrepDay(date) {
+  const weekday = new Date(date + "T00:00:00Z").getUTCDay();
+  return weekday >= 1 && weekday <= 5;
 }
 function shoppingList(start, anchor) {
   const meals = Array.from({ length: 15 }, (_, index) => {
     const date = new Date(Date.parse(start) + index * 86400000)
       .toISOString()
       .slice(0, 10);
+    if (!isMealPrepDay(date)) return [];
     const week = cycleIndex(date, anchor);
     return ["Yuran", "Ali"].flatMap(
       (profile) => nutritionDay(week, profile).meals,
@@ -213,4 +218,10 @@ function shoppingList(start, anchor) {
   );
 }
 if (typeof module !== "undefined")
-  module.exports = { nutritionDay, shoppingList, cycleIndex, batchIngredients };
+  module.exports = {
+    nutritionDay,
+    shoppingList,
+    cycleIndex,
+    batchIngredients,
+    isMealPrepDay,
+  };
