@@ -111,7 +111,7 @@ function training() {
       0,
     );
   return `<h1>Tu entrenamiento</h1><p class="muted">Cuatro sesiones por semana · ${loggedSets} series registradas esta semana</p>
-    <p>La mayoría de las sesiones tienen cuatro o cinco ejercicios. Empezá con dos series por ejercicio. La app sugiere tres en las sesiones regulares después de ocho sesiones completas y una evaluación reciente con buena recuperación.</p>
+    <p>${who === "Yuran" ? "Tres series en el ejercicio principal de torso de lunes, martes y jueves. Dos en los accesorios y el sábado. Si reportás fatiga alta, bajá a dos." : "Empezá con dos series por ejercicio. La app sugiere tres después de ocho sesiones completas y con una evaluación favorable reciente."}</p>
     <div class="schedule">${calendar
       .map((name, index) => {
         const slot = sessionDays.indexOf(index);
@@ -136,22 +136,38 @@ function openDay(index) {
   day = index;
   go("Sesión");
 }
-function setCount() {
+function setCount(id) {
   const user = person();
   const review = user.review;
-  return (
-    user.draftCounts?.[day] ??
-    (who === "Yuran" && day === 3
-      ? 2
-      : review?.approved &&
-          review.fatigue !== "high" &&
-          new Set(
-            user.logs.filter((log) => !log.partial).map((log) => log.date),
-          ).size >= 8 &&
-          dayNumber(today()) - dayNumber(review.date) < 28
-        ? 3
-        : 2)
-  );
+  const draftCount = user.draftCounts?.[day];
+  const saved = Number.isInteger(draftCount) ? draftCount : draftCount?.[id];
+  if (saved === 2 || saved === 3) return saved;
+  if (review?.fatigue === "high") return 2;
+  if (who === "Yuran")
+    return ["chest", "drow", "seatedpress"][day] === id ? 3 : 2;
+  const completedDays = new Set(
+    user.logs.filter((log) => !log.partial).map((log) => log.date),
+  ).size;
+  const recent =
+    validDate(review?.date) &&
+    review.date <= today() &&
+    dayNumber(today()) - dayNumber(review.date) < 28;
+  return review?.approved && recent && completedDays >= 8 ? 3 : 2;
+}
+function exerciseGoal(previous, target, count) {
+  if (!previous || target.unit !== "reps") return "";
+  const sets = previous.sets;
+  const load = sets[0].kg;
+  if (!sets.every((set) => validSet(set) && Math.abs(set.kg - load) < 0.01))
+    return "";
+  if (sets.some((set) => set.rir < 2 || set.reps < target.min))
+    return "Objetivo de hoy · Usá una carga que te deje al menos dos repeticiones en reserva.";
+  if (sets.length < count)
+    return `Objetivo de hoy · Probá completar las ${count} series con ${lb(load)} lb, si conservás la reserva.`;
+  const lowest = Math.min(...sets.map((set) => set.reps));
+  return lowest < target.max
+    ? `Objetivo de hoy · Con ${lb(load)} lb, buscá ${lowest + 1} repeticiones en la serie más baja, si mantenés al menos dos en reserva.`
+    : "";
 }
 function orderedLogs() {
   return person()
@@ -186,19 +202,20 @@ function chooseExercise(id, selected) {
 function session() {
   const [name, ids] = plans[who][day];
   const user = person();
-  const count = setCount();
   return `${button("Volver", "go('Entrenar')")}<h1>${name}</h1>
     <p>${sessionFocus[who][day]}</p>
     <p>Registrá la carga total en lb. Para mancuernas, sumá ambas. Si el ejercicio usa solo tu peso o una banda, indicá 0 lb. Reserva significa cuántas repeticiones más podrías hacer.</p>
     ${ids
       .map((planned) => {
         const id = plannedExercise(planned);
+        const count = setCount(id);
         const option = Object.hasOwn(benchOptions, planned)
           ? benchOptions[planned]
           : null;
         const target = prescription(id),
           draft = user.draft[`${day}-${id}`] || [];
         const previous = orderedLogs()
+          .filter((log) => who !== "Yuran" || day === 3 || log.day !== 3)
           .flatMap((log) => log.entries)
           .find((entry) => entry.id === id && entry.sets.length);
         const advice = progression({
@@ -222,6 +239,7 @@ function session() {
         <p><strong>${count} × ${target.min}–${target.max} ${target.unit}</strong> · descanso ${target.rest} s</p>
         <p class="muted">${previous ? "Última sesión · " + previous.sets.map((set) => `${lb(set.kg)} lb × ${set.reps}`).join(" / ") : "Empezá ligero y dejá repeticiones en reserva."}</p>
         <p>${advice}</p>
+        ${user.review?.fatigue !== "high" && !(who === "Yuran" && day === 3) && !advice.includes("menor incremento") ? `<p>${exerciseGoal(previous, target, count)}</p>` : ""}
         <div class="set" aria-hidden="true"><small>#</small><small>lb</small><small>${target.unit}</small><small>Reserva</small><span></span></div>
         ${Array.from({ length: count }, (_, index) => {
           const set = draft[index];
@@ -251,8 +269,9 @@ function readDraft(id, index) {
 }
 function editSet(id, index, key, value) {
   const user = person();
-  const count = setCount();
-  (user.draftCounts ??= {})[day] = count;
+  const count = setCount(id);
+  const counts = (user.draftCounts ??= {});
+  if (!Number.isInteger(counts[day])) (counts[day] ??= {})[id] = count;
   const sets = (user.draft[`${day}-${id}`] ??= []);
   sets[index] ??= {};
   const set = sets[index];
@@ -279,11 +298,14 @@ function finish(partial = false) {
   const user = person();
   const entries = plans[who][day][1].map(plannedExercise).map((id) => ({
     id,
-    sets: Array.from({ length: setCount() }, (_, index) =>
+    sets: Array.from({ length: setCount(id) }, (_, index) =>
       readDraft(id, index),
     ).filter(validSet),
   }));
-  if (!partial && entries.some((entry) => entry.sets.length !== setCount()))
+  if (
+    !partial &&
+    entries.some((entry) => entry.sets.length !== setCount(entry.id))
+  )
     return notice("Completá todas las series o guardá una sesión parcial.");
   if (!entries.some((entry) => entry.sets.length))
     return notice("Agregá al menos una serie válida.");
@@ -375,12 +397,13 @@ const mealDateLabel = new Intl.DateTimeFormat("es-CR", {
   timeZone: "UTC",
 });
 function food() {
-  const active = nutritionDay(cycleIndex(menuDate, state.menuStart), who);
+  const menuWeek = cycleIndex(menuDate, state.menuStart);
+  const active = nutritionDay(menuWeek, who);
   const next = isoDay(dayNumber(state.shopStart) + 15);
   const week = monday(menuDate);
   const training = sessionDays.includes(dayNumber(menuDate) - week);
   const dateLabel = mealDateLabel.format(new Date(menuDate + "T00:00:00Z"));
-  return `<h1>Alimentación</h1><p>Calendario de ${displayName()}. El menú de 15 días se repite todo el año.</p>
+  return `<h1>Alimentación</h1><p>Calendario de ${displayName()}. Elegí una fecha. Cada semana se repiten el mismo desayuno, almuerzo y cena de lunes a domingo.</p>
     <section class="card" aria-label="Calendario de comidas">
       <div class="line">${button("Anterior", "changeMeal(-1)")}${button("Hoy", "selectMealDate(today())")}${button("Siguiente", "changeMeal(1)")}</div>
       <label>Fecha del menú<input type="date" value="${menuDate}" onchange="selectMealDate(this.value)"></label>
@@ -390,27 +413,38 @@ function food() {
           return `<button type="button" aria-label="${name} ${date}" aria-pressed="${date === menuDate}" onclick="selectMealDate('${date}')"><small>${name.slice(0, 2)}</small><br>${Number(date.slice(8))}</button>`;
         })
         .join("")}</div>
-      <h2>${dateLabel}</h2><strong>${nutrientText(active.totals)}</strong>
+      <h2>${dateLabel}</h2><p>Menú del ${isoDay(week)} al ${isoDay(week + 6)}</p><strong>${nutrientText(active.totals)}</strong>
     </section>
     <section class="card"><h2>Suplementos del día</h2>
       <p><strong>Creatina monohidratada</strong> · Si ya decidiste tomarla, va a diario, también en descanso. Podés tomarla con agua junto al almuerzo. Si tenés una cirugía programada o tomás medicación, consultá primero con tu equipo clínico.</p>
-      <p><strong>Batido de proteína</strong> · ${training ? "Día de entreno. Si te falta proteína, podés tomarlo con la merienda o después de entrenar." : "Día de descanso. Si te falta proteína, podés tomar un batido con la merienda."} Mezclalo con agua y usá la porción de la etiqueta.</p>
+      <p><strong>Batido de proteína</strong> · ${training ? "Día de entreno. Si te falta proteína, podés tomarlo después de entrenar." : "Día de descanso. Si te falta proteína, podés acompañar una de tus comidas con el batido."} Mezclalo con agua y usá la porción de la etiqueta.</p>
     </section>
     ${active.meals
       .map(
         (
           meal,
           index,
-        ) => `<section class="card"><small>${["Desayuno", "Almuerzo", "Merienda", "Cena"][index]}</small><h2>${meal.name}</h2><p>${nutrientText(meal.totals)}</p>
-      ${index === 1 || index === 3 ? `<p><strong>Bebida para los dos</strong> · Agua natural o ${active.drinks[index === 1 ? 0 : 1][0].toLowerCase()}, sin azúcar añadida.</p><details><summary>Preparar el fresco</summary><p>${active.drinks[index === 1 ? 0 : 1][1]}</p></details>` : ""}
-      <details><summary>Ingredientes y preparación</summary><ul>${meal.ingredients.map((item) => `<li>${item.grams} g · ${item.label}</li>`).join("")}</ul><p>${meal.method}</p></details></section>`,
+        ) => `<section class="card"><small>${["Desayuno", "Almuerzo", "Cena"][index]}</small><h2>${meal.name}</h2><p>${nutrientText(meal.totals)}</p>
+      ${index === 1 || index === 2 ? `<p><strong>Bebida para los dos</strong> · Agua natural o ${active.drinks[index === 1 ? 0 : 1][0].toLowerCase()}, sin azúcar añadida.</p><details><summary>Preparar el fresco</summary><p>${active.drinks[index === 1 ? 0 : 1][1]}</p></details>` : ""}
+      <details><summary>Ingredientes y preparación</summary><ul>${meal.ingredients.map((item) => `<li>${item.grams} g · ${item.label}</li>`).join("")}</ul><p>${meal.method}</p></details>
+      <details><summary>Preparar 14 porciones para los dos</summary><ul>${batchIngredients(
+        menuWeek,
+        index,
+      )
+        .map(
+          (item) =>
+            `<li>${item.grams.toLocaleString("es-CR")} g · ${item.label}</li>`,
+        )
+        .join(
+          "",
+        )}</ul><p>Separá siete porciones de cada perfil con las cantidades individuales de arriba. Prepará o cortá los ingredientes frescos al servir.</p></details></section>`,
       )
       .join("")}
     <p class="muted">Los totales corresponden a las comidas. Los frescos y batidos opcionales quedan fuera de los cálculos. <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener">Composición de alimentos del USDA</a>.</p>
-    <section class="card"><h2>Preparación del domingo</h2><p>Porcioná los ingredientes cocidos y etiquetá los recipientes. Refrigerá dentro de dos horas a 4 °C o menos. Congelá desde el domingo las porciones que superarían 3–4 días refrigeradas. Descongelá en refrigeradora y recalentá sobras a 74 °C.</p>
+    <section class="card"><h2>Preparación del domingo</h2><p>Prepará tres recetas, con siete porciones de cada perfil por receta. Porcioná los ingredientes cocidos y etiquetá los recipientes. Refrigerá dentro de dos horas a 4 °C o menos. Congelá desde el domingo las porciones que superarían 3–4 días refrigeradas. Descongelá en refrigeradora y recalentá sobras a 74 °C.</p>
     <a href="https://ask.fsis.usda.gov/article/How-do-I-handle-leftovers-safely" target="_blank" rel="noopener">Guía del USDA</a></section>
     <section class="card"><h2>Compras para dos</h2><p>Ciclo de 15 días · próxima compra ${next}. Agregá los ingredientes de los frescos que querás preparar. Los gramos corresponden a la porción comestible en el estado indicado. Para comprar carnes crudas o granos secos, ajustá por el rendimiento de tu preparación.</p>
-    ${shoppingList()
+    ${shoppingList(state.shopStart, state.menuStart)
       .map(
         (item) =>
           `<label class="check"><input type="checkbox" ${state.shop[item.key] ? "checked" : ""} onchange="checkShopping('${item.key}',this.checked)">${item.label} · ${item.grams.toLocaleString("es-CR")} g</label>`,

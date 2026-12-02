@@ -141,7 +141,14 @@ test("nutrition, shopping reset, review, plates and export/restore", async ({
   await page.getByRole("button", { name: "Jueves 2026-12-31" }).click();
   await expect(page.getByText(/Día de entreno/)).toBeVisible();
   await page.getByText("Ingredientes y preparación").first().click();
-  await expect(page.getByText(/Mezclá el arroz/).first()).toBeVisible();
+  await expect(page.getByText(/Cociná la avena/).first()).toBeVisible();
+  await expect(
+    page.getByText("Preparar 14 porciones para los dos"),
+  ).toHaveCount(3);
+  await page.getByLabel("Fecha del menú").fill("2027-01-04");
+  await expect(
+    page.getByRole("heading", { name: "Gallo pinto con huevos" }),
+  ).toBeVisible();
   const checkbox = page.getByRole("checkbox").first();
   await checkbox.check();
   await page.reload();
@@ -487,7 +494,12 @@ test("progression cues compare two days, honor fatigue and keep Saturday light",
   });
   await page.goto("./");
   await firstSession(page);
-  await expect(page.getByText(/Probá el menor incremento/)).toHaveCount(2);
+  await expect(page.locator('[data-exercise="chest"]')).toHaveCount(3);
+  await expect(page.locator('[data-exercise="incline"]')).toHaveCount(2);
+  await expect(page.getByText(/Probá el menor incremento/)).toHaveCount(1);
+  await expect(
+    page.getByText(/Probá completar las 3 series con 22.05 lb/),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Técnica" }).first().click();
   await page.getByText("Historial de este ejercicio").click();
   await expect(page.getByRole("dialog").getByText(/22.05 lb/)).toHaveCount(2);
@@ -505,4 +517,5 @@ test("progression cues compare two days, honor fatigue and keep Saturday light",
   await page.getByRole("button", { name: "Guardar evaluación" }).click();
   await firstSession(page);
   await expect(page.getByText(/Evitá aumentar la carga/)).toHaveCount(4);
+  await expect(page.locator('[data-exercise="chest"]')).toHaveCount(2);
 });

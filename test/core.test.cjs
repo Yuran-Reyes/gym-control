@@ -10,7 +10,12 @@ const {
   progression,
   platePairs,
 } = require("../core.js");
-const { nutritionDay, shoppingList, cycleIndex } = require("../nutrition.js");
+const {
+  nutritionDay,
+  shoppingList,
+  cycleIndex,
+  batchIngredients,
+} = require("../nutrition.js");
 test("ISO dates, distinct training days and Monday rollover", () => {
   const logs = [
     { date: "2026-11-29", day: 0 },
@@ -111,15 +116,20 @@ test("inventory uses paired discs and never exceeds 85 lb", () => {
       assert.ok(plates.filter((x) => x === Number(plate)).length <= max);
   }
 });
-test("15 daily menus and exact shopping aggregation across both profiles", () => {
+test("three daily meals and exact shopping aggregation across both profiles", () => {
   const sums = {};
-  for (let day = 0; day < 15; day++) {
+  const start = "2026-12-02";
+  for (let offset = 0; offset < 15; offset++) {
+    const date = new Date(Date.parse(start) + offset * 86400000)
+      .toISOString()
+      .slice(0, 10);
+    const day = cycleIndex(date, start);
     assert.ok(
       nutritionDay(day, "Ali").totals[0] < nutritionDay(day, "Yuran").totals[0],
     );
     for (const profile of ["Yuran", "Ali"]) {
       const data = nutritionDay(day, profile);
-      assert.equal(data.meals.length, 4);
+      assert.equal(data.meals.length, 3);
       assert.equal(data.totals.length, 4);
       for (const meal of data.meals)
         for (const item of meal.ingredients)
@@ -127,10 +137,12 @@ test("15 daily menus and exact shopping aggregation across both profiles", () =>
     }
   }
   assert.ok(
-    Math.abs(nutritionDay(0, "Yuran").meals[0].totals[0] - 729.53) < 0.001,
+    Math.abs(nutritionDay(0, "Yuran").meals[0].totals[0] - 1109.92) < 0.001,
   );
   assert.deepEqual(
-    Object.fromEntries(shoppingList().map(({ key, grams }) => [key, grams])),
+    Object.fromEntries(
+      shoppingList(start, start).map(({ key, grams }) => [key, grams]),
+    ),
     sums,
   );
 });
@@ -159,8 +171,11 @@ test("every active exercise has instructions, an alternative, and local licensed
 
 test("calendar repeats across years and profiles get the appropriate dairy and drinks", () => {
   assert.equal(cycleIndex("2027-01-01", "2026-12-02"), 0);
-  assert.equal(cycleIndex("2024-02-29", "2024-03-01"), 14);
-  for (let index = 0; index < 15; index++) {
+  assert.equal(cycleIndex("2024-02-29", "2024-03-01"), 0);
+  assert.equal(cycleIndex("2024-03-04", "2024-03-01"), 1);
+  const chicken = batchIngredients(0, 1).find((item) => item.key === "pollo");
+  assert.equal(chicken.grams, (175 + 135) * 7);
+  for (let index = 0; index < 2; index++) {
     const yuran = nutritionDay(index, "Yuran");
     const ali = nutritionDay(index, "Ali");
     assert.ok(

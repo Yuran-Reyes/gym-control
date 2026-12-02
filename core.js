@@ -96,7 +96,7 @@ function progression({ profile, id, day, logs, review, date, target, count }) {
   if (target.unit !== "reps") return hold;
   const dates = new Map();
   for (const log of logs
-    .filter((log) => log.date <= date)
+    .filter((log) => log.date <= date && (profile !== "Yuran" || log.day !== 3))
     .slice()
     .sort((a, b) => a.date.localeCompare(b.date))) {
     const entry = log.entries.find((entry) => entry.id === id);

@@ -114,21 +114,8 @@ const RECIPES = {
   ],
 };
 const MENU = [
-  ["avena", "pollo", "merienda", "carne"],
-  ["pinto", "ensalada", "merienda", "atun"],
-  ["avena", "carne", "merienda", "pollo"],
-  ["tostada", "pollo", "merienda", "ensalada"],
-  ["pinto", "carne", "merienda", "atun"],
-  ["avena", "ensalada", "merienda", "carne"],
-  ["tostada", "pollo", "merienda", "atun"],
-  ["pinto", "pollo", "merienda", "carne"],
-  ["avena", "ensalada", "merienda", "atun"],
-  ["tostada", "carne", "merienda", "pollo"],
-  ["avena", "pollo", "merienda", "ensalada"],
-  ["pinto", "carne", "merienda", "atun"],
-  ["tostada", "ensalada", "merienda", "carne"],
-  ["avena", "pollo", "merienda", "atun"],
-  ["pinto", "ensalada", "merienda", "pollo"],
+  ["avena", "pollo", "carne"],
+  ["pinto", "ensalada", "atun"],
 ];
 function recipe(id, profileIndex) {
   const [name, method, amounts] = RECIPES[id];
@@ -159,46 +146,71 @@ const FRESCOS = [
   ],
 ];
 function cycleIndex(date, anchor) {
-  const offset = (Date.parse(date) - Date.parse(anchor)) / 86400000;
-  return ((offset % MENU.length) + MENU.length) % MENU.length;
+  const weekday = (new Date(anchor + "T00:00:00Z").getUTCDay() + 6) % 7;
+  const offset = (Date.parse(date) - Date.parse(anchor)) / 86400000 + weekday;
+  const week = Math.floor(offset / 7);
+  return ((week % MENU.length) + MENU.length) % MENU.length;
+}
+function combineIngredients(meals) {
+  const totals = new Map();
+  for (const meal of meals) {
+    for (const { key, label, grams } of meal.ingredients) {
+      totals.set(key, {
+        key,
+        label,
+        grams: (totals.get(key)?.grams || 0) + grams,
+      });
+    }
+  }
+  return [...totals.values()];
 }
 function nutritionDay(index, profile) {
-  const meals = MENU[index].map((id) =>
-    recipe(
-      profile === "Ali" ? id : YURAN_RECIPES[id] || id,
-      profile === "Ali" ? 1 : 0,
-    ),
-  );
+  const profileIndex = profile === "Ali" ? 1 : 0;
+  const forProfile = (id) =>
+    recipe(profileIndex ? id : YURAN_RECIPES[id] || id, profileIndex);
+  const meals = MENU[index].map(forProfile);
+  const side = forProfile("merienda");
+  const breakfast = meals[0];
+  meals[0] = {
+    ...breakfast,
+    method:
+      breakfast.method +
+      " Acompañá el desayuno con la porción fría. " +
+      side.method,
+    ingredients: combineIngredients([breakfast, side]),
+    totals: breakfast.totals.map((value, index) => value + side.totals[index]),
+  };
   return {
     meals,
-    drinks: [
-      FRESCOS[index % FRESCOS.length],
-      FRESCOS[(index + 1) % FRESCOS.length],
-    ],
+    drinks: [FRESCOS[index], FRESCOS[index + 1]],
     totals: meals.reduce(
       (sum, meal) => sum.map((total, i) => total + meal.totals[i]),
       [0, 0, 0, 0],
     ),
   };
 }
-function shoppingList() {
-  const totals = new Map();
-  for (let day = 0; day < MENU.length; day++) {
-    for (const profile of ["Yuran", "Ali"]) {
-      for (const meal of nutritionDay(day, profile).meals) {
-        for (const { key, label, grams } of meal.ingredients) {
-          totals.set(key, {
-            key,
-            label,
-            grams: (totals.get(key)?.grams || 0) + grams,
-          });
-        }
-      }
-    }
-  }
-  return [...totals.values()].sort((a, b) =>
+function batchIngredients(index, mealIndex) {
+  const meals = ["Yuran", "Ali"].map(
+    (profile) => nutritionDay(index, profile).meals[mealIndex],
+  );
+  return combineIngredients(meals).map((item) => ({
+    ...item,
+    grams: item.grams * 7,
+  }));
+}
+function shoppingList(start, anchor) {
+  const meals = Array.from({ length: 15 }, (_, index) => {
+    const date = new Date(Date.parse(start) + index * 86400000)
+      .toISOString()
+      .slice(0, 10);
+    const week = cycleIndex(date, anchor);
+    return ["Yuran", "Ali"].flatMap(
+      (profile) => nutritionDay(week, profile).meals,
+    );
+  }).flat();
+  return combineIngredients(meals).sort((a, b) =>
     a.label.localeCompare(b.label, "es"),
   );
 }
 if (typeof module !== "undefined")
-  module.exports = { nutritionDay, shoppingList, cycleIndex };
+  module.exports = { nutritionDay, shoppingList, cycleIndex, batchIngredients };
