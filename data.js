@@ -39,3 +39,12 @@ plans.Yuran=[['Torso A · pecho y espalda',['chest','drow','seatedpress','lyingt
 const schedule=['Lunes','Martes','Jueves','Sábado'];
 // Para Yurán se distribuye torso en dos sesiones principales y dos ligeras, sin progresión clínica automática.
 const prescription=id=>['plank','sideplank'].includes(id)?{min:20,max:30,unit:'segundos',rest:60}:['deadbug','bird'].includes(id)?{min:8,max:12,unit:'por lado',rest:60}:['abduction','kickback','calf','seatedlateral','legcurl'].includes(id)?{min:12,max:15,unit:'reps',rest:75}:{min:8,max:12,unit:'reps',rest:120};
+
+Object.assign(E,{
+preacher:['Curl predicador con mancuerna','Bíceps','',['Ajustá el apoyo y sentate estable.','Apoyá el brazo completo y flexioná el codo.','Bajá despacio sin bloquear el codo.'],'No despegues el brazo.','No fuerces la extensión.'],
+rear:['Elevación posterior con pecho apoyado','Deltoides posterior','',['Apoyá el pecho en el respaldo inclinado.','Con codos ligeramente flexionados abrí los brazos.','Bajá lentamente.'],'Usá poco peso.','No encoger hombros.'],
+hammer:['Curl martillo sentado','Bíceps y antebrazo','',['Sentate estable con palmas enfrentadas.','Flexioná los codos sin balancearte.','Bajá controlado.'],'Muñeca neutra.','No mover hombros.'],
+closepress:['Press con mancuernas agarre neutro','Pecho y tríceps','',['Acostate en la banca con palmas enfrentadas.','Bajá con codos cerca del torso.','Empujá sin chocar las pesas.'],'Controlá la carga.','No rebotes.']
+});
+plans.Yuran=[['Pecho y tríceps',['chest','incline','lyingtri','closepress']],['Espalda y bíceps',['drow','row','preacher','hammer']],['Hombros y abdomen',['seatedpress','seatedlateral','rear','deadbug']],['Torso complementario ligero',['closepress','drow','seatedcurl','lyingtri']]];
+plans.Ali=[['Cuádriceps y glúteos',['goblet','bridge','abduction','calf','plank']],['Pecho, espalda y brazos',['chest','drow','preacher','lyingtri','deadbug']],['Femorales y glúteos',['rdl','legcurl','bridge','kickback','sideplank']],['Hombros y torso',['incline','seatedpress','seatedlateral','rear','hammer']]];
