@@ -48,3 +48,5 @@ Las pruebas ejecutan PostgreSQL con PGlite para validar RLS, permisos y control 
 Las imágenes de los platos son referencias de Wikimedia Commons. [Autores, licencias y modificaciones](assets/food/README.md).
 
 La rutina alterna entre dos bloques cada 24 días con una sesión completa guardada. Una sesión a medias conserva el bloque en que se empezó. La tendencia de cintura compara las dos fechas más recientes con mediciones.
+
+La portada de Ali usa una imagen generada de una atleta. Las demostraciones de técnica conservan sus propias fuentes.

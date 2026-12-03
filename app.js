@@ -128,6 +128,13 @@ function home() {
       }),
   );
   const next = draft >= 0 ? draft : slot >= 0 && !done.has(slot) ? slot : -1;
+  const upcoming = sessionDays.findIndex(
+    (scheduled, index) => scheduled > weekday && !done.has(index),
+  );
+  const upcomingSlot = upcoming < 0 ? 0 : upcoming;
+  const upcomingDate = isoDay(
+    monday(date) + sessionDays[upcomingSlot] + (upcoming < 0 ? 7 : 0),
+  );
   const status =
     draft >= 0
       ? "Tenés una sesión en curso"
@@ -141,9 +148,13 @@ function home() {
     : [];
   return `<section class="hero today-hero"><div class="hero-copy"><small>${calendar[weekday]}</small><h1>Hola, ${displayName()}</h1>
     <p>${status}</p>
-    ${next >= 0 ? `<h2>${workout(next)[0]}</h2>` : ""}
+    ${
+      next >= 0
+        ? `<h2>${workout(next)[0]}</h2>`
+        : `<p class="today-next">Próxima sesión <strong>${calendar[sessionDays[upcomingSlot]]} ${Number(upcomingDate.slice(8))}</strong></p>`
+    }
     ${button(draft >= 0 ? "Retomar sesión" : next >= 0 ? "Entrenar ahora" : "Ver semana", next >= 0 ? `openDay(${next})` : "go('Entrenar')", true)}</div>
-    <img src="assets/demo/${who === "Ali" ? "hipthrust" : "chest"}.jpg" alt="" width="420" height="270"></section>
+    <img src="${who === "Ali" ? "assets/ali-dashboard.jpg" : "assets/demo/chest.jpg"}" alt="" width="420" height="270"></section>
     <section class="card today-week"><div class="line"><h2>Tu semana</h2><strong class="metric">${done.size}/4</strong></div>
     <div class="today-days">${calendar
       .map((name, index) => {

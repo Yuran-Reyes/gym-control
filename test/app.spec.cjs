@@ -17,6 +17,14 @@ test("mobile navigation, schedule, separate drafts, full workout and timer contr
   page.on("pageerror", (error) => errors.push(error.message));
   await page.clock.install({ time: new Date("2026-11-30T12:00:00") });
   await page.goto("./");
+  const hero = page.locator(".today-hero img");
+  await expect(hero).toHaveAttribute("src", "assets/demo/chest.jpg");
+  await profile(page, "Ali");
+  await expect(hero).toHaveAttribute("src", "assets/ali-dashboard.jpg");
+  await expect
+    .poll(() => hero.evaluate((img) => img.naturalWidth))
+    .toBeGreaterThan(0);
+  await profile(page, "Yuran");
   await expect(
     page.getByRole("heading", { name: "Hola, Yurán" }),
   ).toBeVisible();
@@ -613,4 +621,19 @@ test("completed training switches the program and preserves a draft from the pre
       .getByRole("spinbutton")
       .first(),
   ).toHaveValue("22.05");
+});
+
+test("rest-day dashboard shows the next planned training date", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-12-02T12:00:00") });
+  await page.goto("./");
+  await expect(
+    page.getByText("Día de descanso", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Jueves 3", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Ver semana" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Tu entrenamiento" }),
+  ).toBeVisible();
 });
