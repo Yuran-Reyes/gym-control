@@ -88,12 +88,13 @@ test("mobile navigation, schedule, separate drafts, full workout and timer contr
   await expect(
     page.getByRole("heading", { name: "Sesiones · 1" }),
   ).toBeVisible();
-  await page.locator("summary").first().click();
+  await page.locator("summary").filter({ hasText: "Día 1" }).click();
   await expect(page.getByText(/25 lb × 12 reps/).first()).toBeVisible();
   await nav(page, "Inicio");
   await expect(page.getByText("1/4")).toBeVisible();
   await page.getByRole("button", { name: "Ver progreso" }).click();
   await page.getByLabel("Peso (kg)").fill("76");
+  await page.getByText("Otras medidas opcionales").click();
   await page.getByLabel("Brazo (cm)").fill("35");
   await page.getByRole("button", { name: "Guardar medición" }).click();
   await expect(page.getByText(/76.*35/)).toBeVisible();
@@ -352,44 +353,87 @@ test("video playback for every active exercise, offline reload and service worke
 });
 test("browser sync merges both devices and survives an offline write using simulated Supabase", async ({
   browser,
+  browserName,
 }) => {
   const settings = { baseURL: "http://127.0.0.1:3173/gym-control/" };
   const first = await browser.newContext(settings),
     second = await browser.newContext(settings);
   const owner = "00000000-0000-4000-8000-000000000001";
   let row;
-  for (const context of [first, second])
-    await context.route("https://gym-example.supabase.co/**", async (route) => {
-      const req = route.request();
-      const headers = {
-        "access-control-allow-origin": "*",
-        "access-control-allow-headers": "*",
-        "access-control-allow-methods": "GET,POST,PATCH,OPTIONS",
-      };
-      const respond = (status, data) =>
-        route.fulfill({ status, headers, json: data });
-      if (req.method() === "OPTIONS") return respond(200, {});
-      const url = new URL(req.url());
-      if (url.pathname.startsWith("/auth/"))
-        return respond(200, {
+  let refreshes = 0;
+  const fakeSupabase = ({ url: address, method, authorization, body }) => {
+    const url = new URL(address);
+    if (url.pathname.endsWith("/logout")) return [204, null];
+    if (url.pathname.startsWith("/auth/")) {
+      if (url.searchParams.get("grant_type") === "refresh_token") refreshes++;
+      return [
+        200,
+        {
           user: { id: owner },
           access_token: "test-token",
           refresh_token: "test-refresh",
-        });
-      if (req.headers().authorization !== "Bearer test-token")
-        return respond(401, {});
-      if (req.method() === "GET") return respond(200, row ? [row] : []);
-      const data = req.postDataJSON();
-      if (req.method() === "POST") {
-        if (row) return respond(409, {});
-        row = { ...data, owner_id: owner, version: 1 };
-      } else {
-        if (url.searchParams.get("version") !== `eq.${row.version}`)
-          return respond(200, []);
-        row = { ...row, ...data };
-      }
-      return respond(200, [row]);
+        },
+      ];
+    }
+    if (authorization !== "Bearer test-token") return [401, {}];
+    if (method === "GET") return [200, row ? [row] : []];
+    const data = JSON.parse(body);
+    if (method === "POST") {
+      if (row) return [409, {}];
+      row = { ...data, owner_id: owner, version: 1 };
+    } else {
+      if (url.searchParams.get("version") !== `eq.${row.version}`)
+        return [200, []];
+      row = { ...row, ...data };
+    }
+    return [200, [row]];
+  };
+  for (const context of [first, second]) {
+    if (browserName === "webkit") {
+      // WebKit's cross-origin interception does not fulfill this mock preflight.
+      await context.exposeBinding("qaSupabase", (_, request) =>
+        fakeSupabase(request),
+      );
+      await context.addInitScript(() => {
+        const fetchReal = globalThis.fetch.bind(globalThis);
+        globalThis.fetch = async (url, options) => {
+          if (!String(url).startsWith("https://gym-example.supabase.co/"))
+            return fetchReal(url, options);
+          if (!navigator.onLine) throw new TypeError("Offline");
+          const [status, data] = await globalThis.qaSupabase({
+            url,
+            method: options.method,
+            authorization: new Headers(options.headers).get("authorization"),
+            body: options.body,
+          });
+          return new Response(data === null ? null : JSON.stringify(data), {
+            status,
+          });
+        };
+      });
+      continue;
+    }
+    await context.route("https://gym-example.supabase.co/**", async (route) => {
+      const req = route.request();
+      const headers = {
+        "access-control-allow-origin": "http://127.0.0.1:3173",
+        "access-control-allow-headers":
+          "apikey, content-type, authorization, prefer",
+        "access-control-allow-methods": "GET,POST,PATCH,OPTIONS",
+      };
+      if (req.method() === "OPTIONS")
+        return route.fulfill({ status: 200, headers });
+      const [status, json] = fakeSupabase({
+        url: req.url(),
+        method: req.method(),
+        authorization: req.headers().authorization,
+        body: req.postData(),
+      });
+      return route.fulfill(
+        json === null ? { status, headers } : { status, headers, json },
+      );
     });
+  }
   try {
     const a = await first.newPage(),
       b = await second.newPage();
@@ -408,13 +452,35 @@ test("browser sync merges both devices and survives an offline write using simul
       await p.getByLabel("Clave publicable").fill("sb_publishable_fake");
       await p.getByLabel("Correo").fill("test@example.test");
       await p.getByLabel("Contraseña").fill("test-password");
-      await p.getByRole("checkbox").check();
+      await p
+        .getByRole("checkbox", { name: /Sincronizar los registros/ })
+        .check();
+      if (p === b)
+        await p.getByRole("checkbox", { name: /Recordar sesión/ }).check();
       await p.getByRole("button", { name: "Conectar y sincronizar" }).click();
       await expect(p.locator("#syncStatus")).toHaveText("Sincronizado.");
       expect(
         await p.evaluate(() => JSON.stringify(localStorage)),
       ).not.toContain("test-token");
     }
+    expect(
+      await a.evaluate(() => localStorage.getItem("gym-duo-remember-Ali")),
+    ).toBeNull();
+    const saved = await b.evaluate(() =>
+      localStorage.getItem("gym-duo-remember-Ali"),
+    );
+    expect(saved).toContain("test-refresh");
+    expect(saved).not.toContain("test-password");
+    await b.reload();
+    await nav(b, "Coach");
+    await expect(b.locator("#syncStatus")).toHaveText("Sincronizado.");
+    expect(refreshes).toBeGreaterThan(0);
+    await profile(b, "Yuran");
+    await nav(b, "Coach");
+    await expect(b.getByText("Conectar cuenta", { exact: true })).toBeVisible();
+    await profile(b, "Ali");
+    await nav(b, "Coach");
+    await expect(b.locator("#syncStatus")).toHaveText("Sincronizado.");
     await second.setOffline(true);
     for (const [p, weight] of [
       [a, "66"],
@@ -431,10 +497,18 @@ test("browser sync merges both devices and survives an offline write using simul
     await a.getByRole("button", { name: "Sincronizar ahora" }).click();
     await expect(a.locator("#syncStatus")).toHaveText("Sincronizado.");
     await nav(a, "Progreso");
-    await expect(a.getByText(/67/)).toBeVisible();
+    await expect(a.getByText(/Peso \(kg\) 67/)).toBeVisible();
     await nav(a, "Coach");
     await a.getByRole("button", { name: "Cerrar sesión" }).click();
     await expect(a.locator("#syncStatus")).toHaveText("Modo local");
+    await nav(b, "Coach");
+    await b.getByRole("button", { name: "Cerrar sesión" }).click();
+    expect(
+      await b.evaluate(() => localStorage.getItem("gym-duo-remember-Ali")),
+    ).toBeNull();
+    await b.reload();
+    await nav(b, "Coach");
+    await expect(b.locator("#syncStatus")).toHaveText("Modo local");
   } finally {
     await first.close();
     await second.close();

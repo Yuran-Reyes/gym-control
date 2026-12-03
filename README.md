@@ -50,3 +50,5 @@ Las imágenes de los platos son referencias de Wikimedia Commons. [Autores, lice
 La rutina alterna entre dos bloques cada 24 días con una sesión completa guardada. Una sesión a medias conserva el bloque en que se empezó. La tendencia de cintura compara las dos fechas más recientes con mediciones.
 
 La portada de Ali usa una imagen generada de una atleta. Las demostraciones de técnica conservan sus propias fuentes.
+
+En Progreso, el resumen agrupa los últimos 28 días en cuatro semanas consecutivas y compara mediciones y series principales. Las medidas adicionales son opcionales. **Recordar sesión** conserva el token de renovación por perfil en el navegador del dispositivo. Las contraseñas se usan solo para conectar. Cerrar sesión elimina el token guardado y solicita revocar la sesión activa cuando hay conexión.
