@@ -353,6 +353,7 @@ test("video playback for every active exercise, offline reload and service worke
 });
 test("browser sync merges both devices and survives an offline write using simulated Supabase", async ({
   browser,
+  browserName,
 }) => {
   const settings = { baseURL: "http://127.0.0.1:3173/gym-control/" };
   const first = await browser.newContext(settings),
@@ -360,7 +361,58 @@ test("browser sync merges both devices and survives an offline write using simul
   const owner = "00000000-0000-4000-8000-000000000001";
   let row;
   let refreshes = 0;
-  for (const context of [first, second])
+  const fakeSupabase = ({ url: address, method, authorization, body }) => {
+    const url = new URL(address);
+    if (url.pathname.endsWith("/logout")) return [204, null];
+    if (url.pathname.startsWith("/auth/")) {
+      if (url.searchParams.get("grant_type") === "refresh_token") refreshes++;
+      return [
+        200,
+        {
+          user: { id: owner },
+          access_token: "test-token",
+          refresh_token: "test-refresh",
+        },
+      ];
+    }
+    if (authorization !== "Bearer test-token") return [401, {}];
+    if (method === "GET") return [200, row ? [row] : []];
+    const data = JSON.parse(body);
+    if (method === "POST") {
+      if (row) return [409, {}];
+      row = { ...data, owner_id: owner, version: 1 };
+    } else {
+      if (url.searchParams.get("version") !== `eq.${row.version}`)
+        return [200, []];
+      row = { ...row, ...data };
+    }
+    return [200, [row]];
+  };
+  for (const context of [first, second]) {
+    if (browserName === "webkit") {
+      // WebKit's cross-origin interception does not fulfill this mock preflight.
+      await context.exposeBinding("qaSupabase", (_, request) =>
+        fakeSupabase(request),
+      );
+      await context.addInitScript(() => {
+        const fetchReal = globalThis.fetch.bind(globalThis);
+        globalThis.fetch = async (url, options) => {
+          if (!String(url).startsWith("https://gym-example.supabase.co/"))
+            return fetchReal(url, options);
+          if (!navigator.onLine) throw new TypeError("Offline");
+          const [status, data] = await globalThis.qaSupabase({
+            url,
+            method: options.method,
+            authorization: new Headers(options.headers).get("authorization"),
+            body: options.body,
+          });
+          return new Response(data === null ? null : JSON.stringify(data), {
+            status,
+          });
+        };
+      });
+      continue;
+    }
     await context.route("https://gym-example.supabase.co/**", async (route) => {
       const req = route.request();
       const headers = {
@@ -369,34 +421,19 @@ test("browser sync merges both devices and survives an offline write using simul
           "apikey, content-type, authorization, prefer",
         "access-control-allow-methods": "GET,POST,PATCH,OPTIONS",
       };
-      const respond = (status, data) =>
-        route.fulfill({ status, headers, json: data });
-      if (req.method() === "OPTIONS") return respond(200, {});
-      const url = new URL(req.url());
-      if (url.pathname.endsWith("/logout"))
-        return route.fulfill({ status: 204, headers });
-      if (url.pathname.startsWith("/auth/")) {
-        if (url.searchParams.get("grant_type") === "refresh_token") refreshes++;
-        return respond(200, {
-          user: { id: owner },
-          access_token: "test-token",
-          refresh_token: "test-refresh",
-        });
-      }
-      if (req.headers().authorization !== "Bearer test-token")
-        return respond(401, {});
-      if (req.method() === "GET") return respond(200, row ? [row] : []);
-      const data = req.postDataJSON();
-      if (req.method() === "POST") {
-        if (row) return respond(409, {});
-        row = { ...data, owner_id: owner, version: 1 };
-      } else {
-        if (url.searchParams.get("version") !== `eq.${row.version}`)
-          return respond(200, []);
-        row = { ...row, ...data };
-      }
-      return respond(200, [row]);
+      if (req.method() === "OPTIONS")
+        return route.fulfill({ status: 200, headers });
+      const [status, json] = fakeSupabase({
+        url: req.url(),
+        method: req.method(),
+        authorization: req.headers().authorization,
+        body: req.postData(),
+      });
+      return route.fulfill(
+        json === null ? { status, headers } : { status, headers, json },
+      );
     });
+  }
   try {
     const a = await first.newPage(),
       b = await second.newPage();
