@@ -755,3 +755,60 @@ test("session recap appears automatically after saving and compares the same loa
   await expect(recap.getByText(/10 reps a 25 lb/)).toBeVisible();
   await expect(recap.getByText(/\+2 reps respecto/)).toBeVisible();
 });
+
+test("Android scale fills weight for confirmation and discards readings after profile switch", async ({
+  browser,
+  baseURL,
+}) => {
+  const context = await browser.newContext({
+    userAgent: "Test GymControlDUOAndroid/1",
+  });
+  const page = await context.newPage();
+  try {
+    await page.goto(baseURL);
+    await page.evaluate(() => {
+      window.scaleCommand = (action, id) => {
+        window.lastScaleCommand = { action, id };
+      };
+    });
+    await nav(page, "Progreso");
+    const scan = page.getByRole("button", { name: "Leer balanza Bluetooth" });
+    const weight = page.getByLabel("Peso (kg)", { exact: true });
+    await scan.click();
+    const id = await page.evaluate(() => window.lastScaleCommand.id);
+    await page.evaluate(
+      (request) => receiveScaleReading(request, 73.25, "ok"),
+      id,
+    );
+    await expect(weight).toHaveValue("73.25");
+    await expect(page.locator("#scale-status")).toContainText(
+      "perfil de Yurán",
+    );
+    await expect(page.getByText("Aún no hay mediciones.")).toBeVisible();
+    await page.getByRole("button", { name: "Guardar medición" }).click();
+    await expect(page.getByText(/Peso \(kg\) 73\.25/)).toBeVisible();
+
+    await scan.click();
+    const stale = await page.evaluate(() => window.lastScaleCommand.id);
+    await profile(page, "Ali");
+    await page.evaluate(
+      (request) => receiveScaleReading(request, 75, "ok"),
+      stale,
+    );
+    await expect(weight).toHaveValue("");
+    await expect(page.getByText("Aún no hay mediciones.")).toBeVisible();
+    await scan.click();
+    await page.evaluate(() =>
+      receiveScaleReading(window.lastScaleCommand.id, 0, "timeout"),
+    );
+    await expect(page.locator("#scale-status")).toContainText(
+      "No llegó un peso estable",
+    );
+    await page.reload();
+    await profile(page, "Yuran");
+    await nav(page, "Progreso");
+    await expect(page.getByText(/Peso \(kg\) 73\.25/)).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});

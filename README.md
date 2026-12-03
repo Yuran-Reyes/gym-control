@@ -52,3 +52,25 @@ La rutina alterna entre dos bloques cada 24 días con una sesión completa guard
 La portada de Ali usa una imagen generada de una atleta. Las demostraciones de técnica conservan sus propias fuentes.
 
 En Progreso, el resumen agrupa los últimos 28 días en cuatro semanas consecutivas y compara mediciones y series principales. Las medidas adicionales son opcionales. **Recordar sesión** conserva el token de renovación por perfil en el navegador del dispositivo. Las contraseñas se usan solo para conectar. Cerrar sesión elimina el token guardado y solicita revocar la sesión activa cuando hay conexión.
+
+## Balanza Bluetooth en Android
+
+En la aplicación Android, abrí **Progreso → Leer balanza Bluetooth**. Permití
+el acceso a dispositivos cercanos (ubicación en Android 8 a 11), subite a la
+balanza Yoda1 y esperá la lectura. Revisá el peso y el perfil antes de tocar
+**Guardar medición**. La app guarda el peso en kg mediante el mismo historial
+y sincronización de las mediciones manuales. En **Coach** podés iniciar sesión
+con tu cuenta de DUO para recuperar tus registros sincronizados.
+
+El lector escucha anuncios BLE de la Yoda1 en primer plano. Usa exclusivamente
+lecturas estables conocidas del [formato OKOK Chipsea C0](https://blescalesync.dev/guide/supported-scales).
+El nombre anunciado no identifica de forma exclusiva la balanza física.
+Usá la lectura cerca de tu balanza y compará el valor con su pantalla.
+La sesión de OKOK no se usa para leer ni transferir el peso.
+La PWA en el navegador conserva la opción de registrar medidas manualmente.
+
+Para compilar en Linux, prepará un JDK 17 o posterior, Android Platform 35 y
+Build Tools 35. Indicá las rutas de `android.jar` en `ANDROID_JAR` y de Build
+Tools en `ANDROID_BUILD_TOOLS`, y ejecutá `android/build.sh`. El resultado se
+firma fuera del repositorio. Conservá la misma clave de firma para publicar
+actualizaciones que Android pueda instalar sobre la versión anterior.
