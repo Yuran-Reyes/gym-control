@@ -711,3 +711,47 @@ test("rest-day dashboard shows the next planned training date", async ({
     page.getByRole("heading", { name: "Tu entrenamiento" }),
   ).toBeVisible();
 });
+
+test("session recap appears automatically after saving and compares the same load", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-12-03T12:00:00") });
+  await page.addInitScript(() => {
+    if (localStorage.getItem("gym-duo-v1")) return;
+    const kg = 25 / 2.20462262185;
+    localStorage.setItem(
+      "gym-duo-v1",
+      JSON.stringify({
+        people: {
+          Yuran: {
+            start: "2026-11-20",
+            measure: [],
+            draft: {},
+            logs: [
+              {
+                date: "2026-11-30",
+                day: 0,
+                entries: [{ id: "chest", sets: [{ kg, reps: 8, rir: 2 }] }],
+              },
+            ],
+          },
+        },
+        who: "Yuran",
+      }),
+    );
+  });
+  await page.goto("./");
+  await firstSession(page);
+  const fields = page
+    .locator('[data-exercise="chest"]')
+    .first()
+    .getByRole("spinbutton");
+  for (const [index, value] of ["25", "10", "2"].entries())
+    await fields.nth(index).fill(value);
+  await page.getByRole("button", { name: "Guardar sesión parcial" }).click();
+  const recap = page.getByRole("region", {
+    name: "Resumen del entrenamiento de hoy",
+  });
+  await expect(recap.getByText(/10 reps a 25 lb/)).toBeVisible();
+  await expect(recap.getByText(/\+2 reps respecto/)).toBeVisible();
+});

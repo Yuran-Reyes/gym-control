@@ -542,3 +542,14 @@ summary {
 .progress-table thead th:first-child {
   text-align: left;
 }
+
+.workout-recap {
+  border-inline-start: 4px solid var(--accent);
+}
+.workout-recap ul {
+  margin: 0;
+  padding-inline-start: 1.1rem;
+}
+.workout-recap li + li {
+  margin-top: 8px;
+}
