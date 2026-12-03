@@ -128,7 +128,13 @@ function recipe(id, profileIndex) {
     );
     return { key, label, grams };
   });
-  return { name, method, ingredients, totals };
+  return {
+    name,
+    method,
+    ingredients,
+    totals,
+    photo: id === "avenaHuevos" ? "avena" : id,
+  };
 }
 const YURAN_RECIPES = { avena: "avenaHuevos", merienda: "meriendaQueso" };
 const FRESCOS = [

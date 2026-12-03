@@ -61,6 +61,27 @@ function validSet(set) {
     set.rir <= 10
   );
 }
+const BLOCK_SESSIONS = 24;
+function trainingBlock(logs, date) {
+  const completed = new Set(
+    logs
+      .filter(
+        (log) =>
+          !log.partial &&
+          validDate(log.date) &&
+          log.date <= date &&
+          Number.isInteger(log.day) &&
+          log.day >= 0 &&
+          log.day < 4 &&
+          log.entries.some((entry) => entry.sets.some(validSet)),
+      )
+      .map((log) => log.date),
+  ).size;
+  return {
+    index: Math.floor(completed / BLOCK_SESSIONS),
+    within: completed % BLOCK_SESSIONS,
+  };
+}
 function progression({ profile, id, day, logs, review, date, target, count }) {
   const hold = "Mantené la carga y completá el rango con control.";
   if (
@@ -304,6 +325,7 @@ if (typeof module !== "undefined")
     isoLocal,
     monday,
     weeklySessions,
+    trainingBlock,
     validSet,
     validBackup,
     migrate,

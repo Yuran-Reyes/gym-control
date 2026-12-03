@@ -57,6 +57,9 @@ function go(next) {
   window.scrollTo(0, 0);
 }
 function render() {
+  document.documentElement.dataset.profile = who;
+  document.querySelector('meta[name="theme-color"]').content =
+    who === "Ali" ? "#211522" : "#101a26";
   $("profile").value = who;
   $("nav").innerHTML = ["Inicio", "Entrenar", "Comidas", "Progreso", "Coach"]
     .map(
@@ -75,6 +78,34 @@ function render() {
   $("app").innerHTML = views[page]();
   tickRest();
 }
+function currentBlock() {
+  return trainingBlock(person().logs, today());
+}
+function workout(index) {
+  const saved = person().draftBlocks?.[index];
+  const block =
+    Number.isSafeInteger(saved) && saved >= 0 ? saved : currentBlock().index;
+  return (block % 2 ? alternatePlans : plans)[who][index];
+}
+function workoutFocus(index) {
+  const [name, ids] = workout(index);
+  return workout(index) === plans[who][index]
+    ? sessionFocus[who][index]
+    : `${name}. ${who === "Yuran" && index === 3 ? "Conservá tres a cuatro repeticiones en reserva." : `${ids.length} ejercicios.`}`;
+}
+function waistTrend() {
+  const history = person()
+    .measure.filter((item) => item.waist > 0)
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const latest = history.at(-1);
+  if (!latest) return "Registrá tu cintura para ver la tendencia.";
+  const previous = history.findLast((item) => item.date < latest.date);
+  const delta = previous
+    ? Number((latest.waist - previous.waist).toFixed(2))
+    : null;
+  return `Cintura ${latest.waist} cm${delta === null ? "" : ` · ${delta > 0 ? "+" : ""}${delta} cm desde la medición anterior`}`;
+}
 function home() {
   const date = today();
   const weekday = dayNumber(date) - monday(date);
@@ -84,10 +115,10 @@ function home() {
     .measure.slice()
     .sort((a, b) => b.date.localeCompare(a.date))
     .find((item) => item.weight > 0);
-  const draft = plans[who].findIndex(
-    ([, ids], idx) =>
+  const draft = sessionDays.findIndex(
+    (_, idx) =>
       !done.has(idx) &&
-      ids.some((id) => {
+      workout(idx)[1].some((id) => {
         const alternate = benchOptions[id]?.fallback;
         return [id, alternate].some((choice) =>
           person().draft[`${idx}-${choice}`]?.some(
@@ -110,7 +141,7 @@ function home() {
     : [];
   return `<section class="hero today-hero"><div class="hero-copy"><small>${calendar[weekday]}</small><h1>Hola, ${displayName()}</h1>
     <p>${status}</p>
-    ${next >= 0 ? `<h2>${plans[who][next][0]}</h2>` : ""}
+    ${next >= 0 ? `<h2>${workout(next)[0]}</h2>` : ""}
     ${button(draft >= 0 ? "Retomar sesión" : next >= 0 ? "Entrenar ahora" : "Ver semana", next >= 0 ? `openDay(${next})` : "go('Entrenar')", true)}</div>
     <img src="assets/demo/${who === "Ali" ? "hipthrust" : "chest"}.jpg" alt="" width="420" height="270"></section>
     <section class="card today-week"><div class="line"><h2>Tu semana</h2><strong class="metric">${done.size}/4</strong></div>
@@ -127,9 +158,10 @@ function home() {
       })
       .join("")}</div>
     <progress aria-label="Sesiones de esta semana" max="4" value="${done.size}"></progress>
+    <p>${waistTrend()}</p>
     <div class="line"><span class="muted">Último peso ${latest ? `<strong>${latest.weight} kg</strong>` : "—"}</span>${button("Ver progreso", "go('Progreso')")}</div></section>
     <section class="card today-food"><h2>${meals.length ? "Comidas de hoy" : "Fin de semana"}</h2>
-    ${meals.length ? `<dl>${meals.map((meal, index) => `<div><dt>${["Desayuno", "Almuerzo", "Cena"][index]}</dt><dd>${meal.name}</dd></div>`).join("")}</dl>` : "<p>El menú preparado cubre de lunes a viernes.</p>"}
+    ${meals.length ? `<dl>${meals.map((meal, index) => `<div>${foodPhoto(meal, true)}<dt>${["Desayuno", "Almuerzo", "Cena"][index]}</dt><dd>${meal.name}</dd></div>`).join("")}</dl>` : "<p>El menú preparado cubre de lunes a viernes.</p>"}
     ${button("Ver alimentación", "openMealsToday()")}</section>`;
 }
 function openMealsToday() {
@@ -156,14 +188,17 @@ function training() {
         total + log.entries.reduce((sum, entry) => sum + entry.sets.length, 0),
       0,
     );
+  const block = currentBlock();
   return `<h1>Tu entrenamiento</h1><p class="muted">Cuatro sesiones por semana · ${loggedSets} series registradas esta semana</p>
     <p>${who === "Yuran" ? "Tres series en el ejercicio principal de torso de lunes, martes y jueves. Dos en los accesorios y el sábado. Si reportás fatiga alta, bajá a dos." : "Empezá con dos series por ejercicio. La app sugiere tres después de ocho sesiones completas y con una evaluación favorable reciente."}</p>
+    <section class="card"><h2>Bloque ${block.index + 1}</h2><p>${block.within}/${BLOCK_SESSIONS} sesiones completas. La rutina cambia al completar el bloque, aproximadamente seis semanas si entrenás cuatro días por semana.</p>
+    <progress aria-label="Avance del bloque" max="${BLOCK_SESSIONS}" value="${block.within}"></progress></section>
     <div class="schedule">${calendar
       .map((name, index) => {
         const slot = sessionDays.indexOf(index);
         return `<div class="card" ${weekday === index ? 'aria-current="date"' : ""}><small>${name}${weekday === index ? " · Hoy" : ""}</small>
-        <h2>${slot < 0 ? "Descanso" : plans[who][slot][0]}</h2>
-        ${slot < 0 ? "" : `<p>${done.has(slot) ? "Registrada esta semana" : `${plans[who][slot][1].length} ejercicios`}</p><p class="muted">${sessionFocus[who][slot]}</p>${button("Abrir sesión", `openDay(${slot})`, true)}`}</div>`;
+        <h2>${slot < 0 ? "Descanso" : workout(slot)[0]}</h2>
+        ${slot < 0 ? "" : `<p>${done.has(slot) ? "Registrada esta semana" : `${workout(slot)[1].length} ejercicios`}</p><p class="muted">${workoutFocus(slot)}</p>${button("Abrir sesión", `openDay(${slot})`, true)}`}</div>`;
       })
       .join("")}</div>${recovery()}`;
 }
@@ -178,8 +213,7 @@ function setCount(id) {
   const saved = Number.isInteger(draftCount) ? draftCount : draftCount?.[id];
   if (saved === 2 || saved === 3) return saved;
   if (review?.fatigue === "high") return 2;
-  if (who === "Yuran")
-    return ["chest", "drow", "seatedpress"][day] === id ? 3 : 2;
+  if (who === "Yuran") return day !== 3 && workout(day)[1][0] === id ? 3 : 2;
   const completedDays = new Set(
     user.logs.filter((log) => !log.partial).map((log) => log.date),
   ).size;
@@ -219,8 +253,7 @@ function plannedExercise(id) {
     : option.initial;
 }
 function chooseExercise(id, selected) {
-  if (!plans[who][day][1].includes(id) || !Object.hasOwn(benchOptions, id))
-    return;
+  if (!workout(day)[1].includes(id) || !Object.hasOwn(benchOptions, id)) return;
   const option = benchOptions[id];
   if (selected !== id && selected !== option.fallback) return;
   const user = person();
@@ -235,10 +268,10 @@ function chooseExercise(id, selected) {
   render();
 }
 function session() {
-  const [name, ids] = plans[who][day];
+  const [name, ids] = workout(day);
   const user = person();
   return `${button("Volver", "go('Entrenar')")}<h1>${name}</h1>
-    <p>${sessionFocus[who][day]}</p>
+    <p>${workoutFocus(day)}</p>
     <p>Registrá la carga total en lb. Para mancuernas, sumá ambas. Si el ejercicio usa solo tu peso o una banda, indicá 0 lb. Reserva significa cuántas repeticiones más podrías hacer.</p>
     ${ids
       .map((planned) => {
@@ -306,6 +339,7 @@ function editSet(id, index, key, value) {
   const user = person();
   const count = setCount(id);
   const counts = (user.draftCounts ??= {});
+  (user.draftBlocks ??= {})[day] ??= currentBlock().index;
   if (!Number.isInteger(counts[day])) (counts[day] ??= {})[id] = count;
   const sets = (user.draft[`${day}-${id}`] ??= []);
   sets[index] ??= {};
@@ -331,12 +365,14 @@ function completeSet(id, index, control) {
 }
 function finish(partial = false) {
   const user = person();
-  const entries = plans[who][day][1].map(plannedExercise).map((id) => ({
-    id,
-    sets: Array.from({ length: setCount(id) }, (_, index) =>
-      readDraft(id, index),
-    ).filter(validSet),
-  }));
+  const entries = workout(day)[1]
+    .map(plannedExercise)
+    .map((id) => ({
+      id,
+      sets: Array.from({ length: setCount(id) }, (_, index) =>
+        readDraft(id, index),
+      ).filter(validSet),
+    }));
   if (
     !partial &&
     entries.some((entry) => entry.sets.length !== setCount(entry.id))
@@ -363,6 +399,7 @@ function finish(partial = false) {
   });
   for (const { id } of entries) delete user.draft[`${day}-${id}`];
   if (user.draftCounts) delete user.draftCounts[day];
+  if (user.draftBlocks) delete user.draftBlocks[day];
   delete user.timer;
   if (save()) notice("Sesión guardada.");
   go("Progreso");
@@ -431,6 +468,10 @@ const mealDateLabel = new Intl.DateTimeFormat("es-CR", {
   year: "numeric",
   timeZone: "UTC",
 });
+function foodPhoto(meal, thumbnail = false) {
+  const path = `assets/food/${meal.photo}.jpg`;
+  return `<img class="${thumbnail ? "food-thumbnail" : "food-photo"}" src="${path}" alt="" width="${thumbnail ? 56 : 480}" height="${thumbnail ? 56 : 300}" loading="lazy" decoding="async">`;
+}
 function food() {
   const menuWeek = cycleIndex(menuDate, state.menuStart);
   const active = isMealPrepDay(menuDate) ? nutritionDay(menuWeek, who) : null;
@@ -463,7 +504,7 @@ function food() {
         (
           meal,
           index,
-        ) => `<section class="card"><small>${["Desayuno", "Almuerzo", "Cena"][index]}</small><h2>${meal.name}</h2><p>${nutrientText(meal.totals)}</p>
+        ) => `<section class="card recipe-card"><figure class="recipe-figure">${foodPhoto(meal)}<figcaption>Foto de referencia</figcaption></figure><small>${["Desayuno", "Almuerzo", "Cena"][index]}</small><h2>${meal.name}</h2><p>${nutrientText(meal.totals)}</p>
       ${index === 1 || index === 2 ? `<p><strong>Bebida para los dos</strong> · Agua natural o ${active.drinks[index === 1 ? 0 : 1][0].toLowerCase()}, sin azúcar añadida.</p><details><summary>Preparar el fresco</summary><p>${active.drinks[index === 1 ? 0 : 1][1]}</p></details>` : ""}
       <details><summary>Ingredientes y preparación</summary><ul>${meal.ingredients.map((item) => `<li>${item.grams} g · ${item.label}</li>`).join("")}</ul><p>${meal.method}</p></details>
       <details><summary>Preparar 10 porciones para los dos</summary><ul>${batchIngredients(
@@ -479,7 +520,7 @@ function food() {
         )}</ul><p>Separá cinco porciones de cada perfil con las cantidades individuales de arriba. Prepará o cortá los ingredientes frescos al servir.</p></details></section>`,
       )
       .join("")}
-    <p class="muted">Los totales corresponden a las comidas. Los frescos y batidos opcionales quedan fuera de los cálculos. <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener">Composición de alimentos del USDA</a>.</p>
+    <p class="muted">Los totales corresponden a las comidas. Los frescos y batidos opcionales quedan fuera de los cálculos. <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener">Composición de alimentos del USDA</a> · <a href="https://github.com/Yuran-Reyes/gym-control/blob/main/assets/food/README.md" target="_blank" rel="noopener">Créditos de las fotos</a>.</p>
     <section class="card"><h2>Preparación del domingo</h2><p>Prepará tres recetas, con cinco porciones de cada perfil por receta. Porcioná los ingredientes cocidos y etiquetá los recipientes. Refrigerá dentro de dos horas a 4 °C o menos. Congelá desde el domingo las porciones que superarían 3–4 días refrigeradas. Descongelá en refrigeradora y recalentá sobras a 74 °C.</p>
     <a href="https://ask.fsis.usda.gov/article/How-do-I-handle-leftovers-safely" target="_blank" rel="noopener">Guía del USDA</a></section>
     <section class="card"><h2>Compras para dos</h2><p>Compras de lunes a viernes · próxima compra ${next}. Agregá los ingredientes de los frescos que querás preparar. Los gramos corresponden a la porción comestible en el estado indicado. Para comprar carnes crudas o granos secos, ajustá por el rendimiento de tu preparación.</p>
@@ -522,7 +563,7 @@ const measures = [
 ];
 function progress() {
   const user = person();
-  return `<h1>Progreso</h1><section class="card"><h2>Nueva medición</h2>
+  return `<h1>Progreso</h1><section class="card"><h2>Tendencia de cintura</h2><p>${waistTrend()}</p><p class="muted">Tomá la medida en condiciones parecidas. El trabajo de abdomen fortalece el torso. La pérdida de grasa ocurre a nivel general.</p></section><section class="card"><h2>Nueva medición</h2>
     <form onsubmit="measure(event)"><div class="grid">${measures
       .map(
         ([key, label]) =>
@@ -772,6 +813,18 @@ function closeRest() {
   tickRest();
 }
 function init() {
+  for (const user of Object.values(state.people)) {
+    if (
+      !user.draftBlocks ||
+      typeof user.draftBlocks !== "object" ||
+      Array.isArray(user.draftBlocks)
+    )
+      user.draftBlocks = {};
+    for (const key of Object.keys(user.draft)) {
+      const match = /^([0-3])-/.exec(key);
+      if (match) user.draftBlocks[match[1]] ??= 0;
+    }
+  }
   $("profile").onchange = (event) => {
     if (syncSession) disconnectSync();
     who = event.target.value;

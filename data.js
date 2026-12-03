@@ -605,3 +605,28 @@ const sessionFocus = {
     "Pecho inclinado, hombros y brazos.",
   ],
 };
+
+// Keep core movement patterns and exercise IDs across blocks so history stays comparable.
+const alternatePlans = {
+  Yuran: [
+    ["Press y tríceps", ["closepress", "incline", "lyingtri", "seatedlateral"]],
+    ["Espalda y curl martillo", ["drow", "rear", "hammer", "pullover"]],
+    ["Hombros y remo", ["seatedpress", "seatedlateral", "drow", "bandpull"]],
+    ["Torso ligero", ["chest", "drow", "seatedcurl", "lyingtri"]],
+  ],
+  Ali: [
+    [
+      "Cuádriceps y glúteos en banca",
+      ["goblet", "legextension", "hipthrust", "calf", "sideplank"],
+    ],
+    [
+      "Pecho, espalda y brazos",
+      ["chest", "drow", "hammer", "lyingtri", "plank"],
+    ],
+    ["Femorales y glúteos en piso", ["rdl", "legcurl", "bridge", "deadbug"]],
+    [
+      "Hombros y torso",
+      ["closepress", "seatedpress", "seatedlateral", "bandpull", "preacher"],
+    ],
+  ],
+};

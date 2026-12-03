@@ -4,6 +4,7 @@ const { readFileSync, existsSync } = require("node:fs");
 const { runInNewContext } = require("node:vm");
 const {
   weeklySessions,
+  trainingBlock,
   validSet,
   validBackup,
   migrate,
@@ -211,4 +212,21 @@ test("bench alternatives have technique and remain outside Yurán's workout", ()
     assert.ok(E[option.fallback][3].length && MEDIA[option.fallback]);
   }
   assert.equal(benchOptions.legextension.initial, "split");
+});
+
+test("routine blocks advance after 24 distinct complete training days", () => {
+  const logs = Array.from({ length: 24 }, (_, index) => ({
+    date: new Date(Date.UTC(2026, 10, 1 + index)).toISOString().slice(0, 10),
+    day: index % 4,
+    entries: [{ id: "chest", sets: [{ kg: 12, reps: 9, rir: 2 }] }],
+  }));
+  const [last] = logs.slice(-1);
+  assert.deepEqual(
+    trainingBlock(
+      [...logs.slice(0, -1), { ...last, partial: true }, logs[0]],
+      "2026-12-03",
+    ),
+    { index: 0, within: 23 },
+  );
+  assert.deepEqual(trainingBlock(logs, "2026-12-03"), { index: 1, within: 0 });
 });

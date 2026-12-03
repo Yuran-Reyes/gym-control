@@ -44,3 +44,7 @@ Las pruebas ejecutan PostgreSQL con PGlite para validar RLS, permisos y control 
 - [Fitbod](https://help.fitbod.me/hc/en-us/articles/360004429814-How-Fitbod-Creates-Your-Workout) para uso de equipo, historial y recuperación en las recomendaciones. [JEFIT](https://www.jefit.com/) para calendario, técnica y progresión.
 - Las demostraciones son secuencias de dos fotografías reales. La referencia fija del repositorio y la licencia Unlicense están en [assets/demo](assets/demo/). Cada ejercicio enlaza a las fotos originales. Cuando la foto muestra una variante, la pantalla lo indica.
 - Valores nutricionales de referencia comparables con [USDA FoodData Central](https://fdc.nal.usda.gov/). [USDA FSIS](https://ask.fsis.usda.gov/article/How-do-I-handle-leftovers-safely) para conservación y [NIH ODS](https://ods.od.nih.gov/factsheets/ExerciseAndAthleticPerformance-HealthProfessional/) para orientación de suplementos.
+
+Las imágenes de los platos son referencias de Wikimedia Commons. [Autores, licencias y modificaciones](assets/food/README.md).
+
+La rutina alterna entre dos bloques cada 24 días con una sesión completa guardada. Una sesión a medias conserva el bloque en que se empezó. La tendencia de cintura compara las dos fechas más recientes con mediciones.
