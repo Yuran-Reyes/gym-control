@@ -791,6 +791,11 @@ test("Android scale fills weight for confirmation and discards readings after pr
     await scan.click();
     const stale = await page.evaluate(() => window.lastScaleCommand.id);
     await profile(page, "Ali");
+    expect(await page.evaluate(() => window.lastScaleCommand)).toEqual({
+      action: "cancel",
+      id: stale,
+    });
+    await nav(page, "Progreso");
     await page.evaluate(
       (request) => receiveScaleReading(request, 75, "ok"),
       stale,
