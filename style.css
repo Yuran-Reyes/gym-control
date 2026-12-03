@@ -514,3 +514,11 @@ summary {
   border-radius: 9px;
   object-fit: cover;
 }
+
+.today-next strong {
+  display: block;
+}
+[data-profile="Ali"] .today-hero img {
+  width: 100%;
+  object-position: right center;
+}

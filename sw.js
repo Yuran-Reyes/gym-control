@@ -1,5 +1,5 @@
 importScripts("./media.js");
-const CACHE = "gym-duo-v14-perfiles";
+const CACHE = "gym-duo-v15-ali";
 const SHELL = [
   "./",
   "./index.html",
@@ -15,6 +15,7 @@ const SHELL = [
   ...["avena", "pinto", "pollo", "carne", "ensalada", "atun"].map(
     (id) => `./assets/food/${id}.jpg`,
   ),
+  "./assets/ali-dashboard.jpg",
   "./assets/icons/192.png",
   "./assets/icons/512.png",
   ...Object.keys(MEDIA).flatMap((id) => [
