@@ -61,6 +61,39 @@ function validSet(set) {
     set.rir <= 10
   );
 }
+function sessionComparison(log, history, profile) {
+  const previous = history
+    .slice()
+    .reverse()
+    .filter(
+      (candidate) =>
+        candidate.date < log.date &&
+        !candidate.partial &&
+        (profile !== "Yuran" || (candidate.day === 3) === (log.day === 3)),
+    )
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const loadKey = (kg) => Math.round(kg * LB_PER_KG * 100);
+  return log.entries.flatMap((entry) => {
+    const last = previous.find((candidate) =>
+      candidate.entries.some((item) => item.id === entry.id),
+    );
+    if (!last) return [];
+    const earlier = last.entries
+      .find((item) => item.id === entry.id)
+      .sets.filter((set) => validSet(set) && set.kg > 0);
+    const current = entry.sets
+      .filter((set) => validSet(set) && set.kg > 0)
+      .sort((a, b) => b.kg - a.kg || b.reps - a.reps);
+    for (const set of current) {
+      const match = earlier
+        .filter((item) => loadKey(item.kg) === loadKey(set.kg))
+        .sort((a, b) => b.reps - a.reps)[0];
+      if (match)
+        return [{ id: entry.id, set, previous: match, date: last.date }];
+    }
+    return [];
+  });
+}
 function fourWeekSummary(measurements, logs, exercises, date) {
   const first = dayNumber(date) - 27;
   const days = new Map();
@@ -381,6 +414,7 @@ if (typeof module !== "undefined")
     weeklySessions,
     trainingBlock,
     fourWeekSummary,
+    sessionComparison,
     validSet,
     validBackup,
     migrate,

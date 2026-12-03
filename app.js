@@ -645,9 +645,34 @@ function recentProgress(user) {
         : "<p>Registrá un ejercicio principal con carga para ver tu evolución.</p>"
     }</section>`;
 }
+function workoutRecap(user) {
+  const log = orderedLogs().find((item) => item.date === today());
+  if (!log) return "";
+  const comparisons = sessionComparison(log, user.logs, who).filter((item) =>
+    Object.hasOwn(E, item.id),
+  );
+  const total = log.entries.reduce((sum, entry) => sum + entry.sets.length, 0);
+  return `<section class="card workout-recap" aria-label="Resumen del entrenamiento de hoy">
+    <h2>${log.partial ? "Tu sesión parcial de hoy" : "Tu entrenamiento de hoy"}</h2>
+    <p>${total} series guardadas · ${log.entries.length} ejercicios</p>
+    ${
+      comparisons.length
+        ? `<ul>${comparisons
+            .map((item) => {
+              const unit = prescription(item.id).unit;
+              const delta = item.set.reps - item.previous.reps;
+              const quantity = unit === "por lado" ? "reps por lado" : unit;
+              return `<li><strong>${E[item.id][0]}</strong> · ${item.set.reps} ${quantity} a ${lb(item.set.kg)} lb
+        <br><span class="muted">${delta > 0 ? "+" : ""}${delta} ${quantity} respecto al ${item.date} con la misma carga.</span></li>`;
+            })
+            .join("")}</ul>`
+        : "<p class='muted'>La comparación aparece cuando tenés dos días con el mismo ejercicio y la misma carga.</p>"
+    }
+  </section>`;
+}
 function progress() {
   const user = person();
-  return `<h1>Progreso</h1>${recentProgress(user)}<section class="card"><h2>Nueva medición</h2>
+  return `<h1>Progreso</h1>${workoutRecap(user)}${recentProgress(user)}<section class="card"><h2>Nueva medición</h2>
     <form onsubmit="measure(event)"><div class="grid">${measureFields(measures.slice(0, 2))}</div>
     <details><summary>Otras medidas opcionales</summary>
       <p class="muted">Usá una cinta métrica flexible de costura. Para el brazo, medí el mismo lado a mitad entre hombro y codo, con el brazo relajado y la cinta sin apretar.</p>

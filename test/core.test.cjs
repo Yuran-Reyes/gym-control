@@ -6,6 +6,7 @@ const {
   weeklySessions,
   trainingBlock,
   fourWeekSummary,
+  sessionComparison,
   validSet,
   validBackup,
   migrate,
@@ -260,4 +261,27 @@ test("four-week summary keeps missing weeks empty and compares actual loaded set
   assert.equal(summary[1].strongest.get("chest").reps, 8);
   assert.equal(summary[2].weight, null);
   assert.equal(summary[3].waist, 87);
+});
+
+test("session comparisons require the same exercise, load, and regular or light context", () => {
+  const make = (date, day, kg, reps, partial = false) => ({
+    date,
+    day,
+    partial,
+    entries: [{ id: "chest", sets: [{ kg, reps, rir: 2 }] }],
+  });
+  const current = make("2026-12-03", 0, 20, 10);
+  const logs = [
+    make("2026-11-24", 0, 20, 8),
+    make("2026-11-28", 3, 20, 13),
+    make("2026-12-01", 0, 20, 5, true),
+    make("2026-12-03", 0, 20, 6),
+  ];
+  const results = sessionComparison(current, logs, "Yuran");
+  assert.equal(results[0].previous.reps, 8);
+  assert.equal(results[0].set.reps, 10);
+  assert.deepEqual(
+    sessionComparison(make("2026-12-03", 0, 25, 10), logs, "Yuran"),
+    [],
+  );
 });
