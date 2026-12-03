@@ -57,6 +57,7 @@ function go(next) {
   window.scrollTo(0, 0);
 }
 function render() {
+  if (scaleRequest) cancelScaleReading();
   document.documentElement.dataset.profile = who;
   document.querySelector('meta[name="theme-color"]').content =
     who === "Ali" ? "#211522" : "#101a26";
@@ -670,10 +671,76 @@ function workoutRecap(user) {
     }
   </section>`;
 }
+const androidScale = navigator.userAgent.includes(" GymControlDUOAndroid/1");
+let scaleRequest;
+function scaleControls() {
+  if (!androidScale) return "";
+  return `<div>
+    ${button("Leer balanza Bluetooth", "startScaleReading()")}
+    <button id="scale-cancel" type="button" onclick="cancelScaleReading()" hidden>Cancelar lectura</button>
+    <p id="scale-status" class="muted" role="status">Encendé la balanza y mantenela cerca del teléfono.</p>
+  </div>`;
+}
+function scaleCommand(action, id) {
+  window.location.href = `gymduo://scale/${action}/${id}`;
+}
+function startScaleReading() {
+  if (!androidScale || scaleRequest || !$("scale-status")) return;
+  const id = crypto.randomUUID();
+  scaleRequest = {
+    id,
+    profile: who,
+    date: today(),
+    timeout: setTimeout(() => receiveScaleReading(id, 0, "timeout"), 45000),
+  };
+  $("scale-cancel").hidden = false;
+  $("scale-status").textContent =
+    "Subite a la balanza y esperá a que el peso se estabilice.";
+  scaleCommand("start", id);
+}
+function clearScaleRequest() {
+  clearTimeout(scaleRequest.timeout);
+  scaleRequest = undefined;
+  $("scale-cancel").hidden = true;
+}
+function cancelScaleReading() {
+  if (!scaleRequest) return;
+  const { id } = scaleRequest;
+  clearScaleRequest();
+  $("scale-status").textContent = "Lectura cancelada.";
+  scaleCommand("cancel", id);
+}
+function receiveScaleReading(id, kg, status) {
+  if (!scaleRequest || scaleRequest.id !== id) return;
+  const { profile, date } = scaleRequest;
+  clearScaleRequest();
+  const message = $("scale-status");
+  if (profile !== who || date !== today()) {
+    message.textContent =
+      "Iniciá otra lectura para el perfil y la fecha actuales.";
+    return;
+  }
+  if (status === "ok" && Number.isFinite(kg) && kg >= 2 && kg <= 180) {
+    $("measurement-form").elements.weight.value = kg.toFixed(2);
+    message.textContent = `Lectura de ${kg} kg. Tocá Guardar medición para registrarla en el perfil de ${displayName()}.`;
+    return;
+  }
+  const messages = {
+    timeout:
+      "No llegó un peso estable. Cerrá OKOK si está abierta y volvé a pesarte.",
+    permission:
+      "Permití el acceso a dispositivos cercanos en los ajustes de Android y volvé a intentar.",
+    bluetooth: "Activá Bluetooth en el teléfono y volvé a intentar.",
+    paused: "Se pausó la lectura. Volvé a iniciarla cuando estés listo.",
+  };
+  message.textContent =
+    messages[status] ||
+    "No se pudo leer la balanza. Podés ingresar el peso a mano.";
+}
 function progress() {
   const user = person();
   return `<h1>Progreso</h1>${workoutRecap(user)}${recentProgress(user)}<section class="card"><h2>Nueva medición</h2>
-    <form onsubmit="measure(event)"><div class="grid">${measureFields(measures.slice(0, 2))}</div>
+    <form id="measurement-form" onsubmit="measure(event)">${scaleControls()}<div class="grid">${measureFields(measures.slice(0, 2))}</div>
     <details><summary>Otras medidas opcionales</summary>
       <p class="muted">Usá una cinta métrica flexible de costura. Para el brazo, medí el mismo lado a mitad entre hombro y codo, con el brazo relajado y la cinta sin apretar.</p>
       <div class="grid">${measureFields(measures.slice(2))}</div>
