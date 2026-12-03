@@ -364,8 +364,9 @@ test("browser sync merges both devices and survives an offline write using simul
     await context.route("https://gym-example.supabase.co/**", async (route) => {
       const req = route.request();
       const headers = {
-        "access-control-allow-origin": "*",
-        "access-control-allow-headers": "*",
+        "access-control-allow-origin": "http://127.0.0.1:3173",
+        "access-control-allow-headers":
+          "apikey, content-type, authorization, prefer",
         "access-control-allow-methods": "GET,POST,PATCH,OPTIONS",
       };
       const respond = (status, data) =>
