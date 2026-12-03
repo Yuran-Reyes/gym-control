@@ -8,6 +8,136 @@ let syncSession,
   syncTimeout,
   syncBusy = false;
 let syncMessage = "";
+const rememberedKey = (profile) => `gym-duo-remember-${profile}`;
+let reconnecting;
+let syncGeneration = 0;
+
+function remembered(profile) {
+  try {
+    const value = JSON.parse(localStorage.getItem(rememberedKey(profile)));
+    return value &&
+      /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(value.url) &&
+      publicCredential(value.key) &&
+      typeof value.owner === "string" &&
+      typeof value.refresh === "string" &&
+      value.refresh
+      ? value
+      : null;
+  } catch {
+    return null;
+  }
+}
+function forgetSession(profile) {
+  localStorage.removeItem(rememberedKey(profile));
+}
+function rememberSession(session) {
+  try {
+    const { url, key, owner, refresh } = session;
+    localStorage.setItem(
+      rememberedKey(session.profile),
+      JSON.stringify({ url, key, owner, refresh }),
+    );
+  } catch {
+    statusSync("La cuenta se conectó. Este navegador no pudo recordarla.");
+  }
+}
+function rememberCurrent(value) {
+  const session = syncSession;
+  if (!session || session.profile !== who) return;
+  session.remember = value;
+  if (value) rememberSession(session);
+  else forgetSession(who);
+}
+async function refreshSession(session) {
+  const run = async () => {
+    const stored = session.remember ? remembered(session.profile) : null;
+    if (
+      session.restoring &&
+      (!stored || stored.owner !== session.owner || stored.url !== session.url)
+    )
+      return false;
+    const refresh =
+      stored?.owner === session.owner && stored.url === session.url
+        ? stored.refresh
+        : session.refresh;
+    const response = await api(
+      session,
+      "/auth/v1/token?grant_type=refresh_token",
+      {
+        method: "POST",
+        body: { refresh_token: refresh },
+      },
+    );
+    if (!response.ok) {
+      if (response.code === 400 || response.code === 401) {
+        if (stored && remembered(session.profile)?.refresh === refresh)
+          forgetSession(session.profile);
+        return false;
+      }
+      throw new Error(
+        "Supabase no está disponible. La app volverá a intentar al abrirla.",
+      );
+    }
+    if (
+      response.data.user?.id !== session.owner ||
+      !response.data.access_token ||
+      !response.data.refresh_token
+    )
+      return false;
+    setTokens(session, response.data);
+    if (
+      session.remember &&
+      stored &&
+      remembered(session.profile)?.refresh === refresh
+    )
+      rememberSession(session);
+    return true;
+  };
+  return navigator.locks
+    ? navigator.locks.request(rememberedKey(session.profile), run)
+    : run();
+}
+async function reconnectSync() {
+  const profile = who;
+  if (
+    syncSession ||
+    reconnecting?.profile === profile ||
+    syncBusy ||
+    unreadable ||
+    !navigator.onLine
+  )
+    return;
+  const stored = remembered(profile);
+  const binding = state.people[profile]?.syncOwner;
+  if (!stored || binding?.id !== stored.owner || binding?.url !== stored.url)
+    return;
+  const generation = syncGeneration;
+  const session = { ...stored, profile, remember: true, restoring: true };
+  reconnecting = session;
+  try {
+    const restored = await refreshSession(session);
+    if (generation !== syncGeneration || who !== profile || syncSession) return;
+    if (!restored) {
+      statusSync("La sesión expiró. Volvé a conectar tu cuenta.");
+      return;
+    }
+    session.restoring = false;
+    syncSession = session;
+    if (page === "Coach") render();
+    if (syncBusy) scheduleSync();
+    else await syncNow(true);
+  } catch {
+    if (generation === syncGeneration && who === profile)
+      statusSync("Sin conexión. Tus registros siguen disponibles.");
+  } finally {
+    if (reconnecting === session) reconnecting = undefined;
+  }
+}
+async function resumeOrSync() {
+  if (syncSession) await syncNow();
+  else await reconnectSync();
+}
+
 function configForProfile() {
   try {
     return {
@@ -28,17 +158,20 @@ function syncPanel() {
       active
         ? button("Sincronizar ahora", "syncNow(true)", true) +
           " " +
-          button("Cerrar sesión", "disconnectSync()")
+          button("Cerrar sesión", "disconnectSync()") +
+          `<label class="check"><input type="checkbox" ${active && syncSession.remember ? "checked" : ""} onchange="rememberCurrent(this.checked)">Recordar sesión en este dispositivo personal</label>`
         : `
     <details><summary>Conectar cuenta</summary><form onsubmit="connectSync(event)">
     <details><summary>Configuración del servidor</summary><label>URL de Supabase<input name="url" type="url" value="${esc(config.url || "")}" required></label>
     <label>Clave publicable<input name="key" value="${esc(config.key || "")}" autocomplete="off" required></label></details>
     <label>Correo<input name="email" type="email" autocomplete="username" required></label>
     <label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label>
-    <label class="check"><input type="checkbox" required>Sincronizar los registros de este perfil con la cuenta indicada.</label><button class="primary">Conectar y sincronizar</button>
-    </form></details>`
+    <label class="check"><input type="checkbox" required>Sincronizar los registros de este perfil con la cuenta indicada.</label>
+    <label class="check"><input type="checkbox" name="remember">Recordar sesión en este dispositivo personal</label><button class="primary">Conectar y sincronizar</button>
+    </form></details>
+    ${remembered(who) ? button("Olvidar sesión de este dispositivo", "disconnectSync()") : ""}`
     }
-    <p class="muted">La conexión de esta sesión permanece abierta mientras usás la página. Cerrala en dispositivos compartidos.</p></section>`;
+    <p class="muted">Si activás Recordar sesión, el navegador guarda un token para reconectar. Usá esa opción en un dispositivo personal y cerrá sesión si lo compartís.</p></section>`;
 }
 function statusSync(message) {
   syncMessage = message;
@@ -78,12 +211,12 @@ async function api(
   return {
     code: response.status,
     ok: response.ok,
-    data: await response.json(),
+    data: response.status === 204 ? null : await response.json(),
   };
 }
 async function connectSync(event) {
   event.preventDefault();
-  if (syncBusy || unreadable) return;
+  if (syncBusy || reconnecting?.profile === who || unreadable) return;
   const form = event.target;
   const data = new FormData(form);
   const profile = who;
@@ -100,7 +233,13 @@ async function connectSync(event) {
   button.disabled = true;
   statusSync("Conectando…");
   try {
-    const session = { profile, url, key };
+    const session = {
+      profile,
+      url,
+      key,
+      remember: data.get("remember") === "on",
+    };
+    session.rememberPending = session.remember;
     const response = await api(session, "/auth/v1/token?grant_type=password", {
       method: "POST",
       body: { email: data.get("email"), password: data.get("password") },
@@ -123,6 +262,7 @@ async function connectSync(event) {
       );
     }
     setTokens(session, response.data);
+    if (!session.remember) forgetSession(profile);
     localStorage.setItem(syncConfigKey, JSON.stringify({ url, key }));
     syncSession = session;
   } catch {
@@ -131,6 +271,7 @@ async function connectSync(event) {
     syncBusy = false;
     button.disabled = false;
     form.elements.password.value = "";
+    if (who !== profile) reconnectSync();
   }
   render();
   await syncNow(true);
@@ -140,11 +281,24 @@ function setTokens(session, data) {
   session.refresh = data.refresh_token;
   session.expires = Date.now() + (data.expires_in || 3600) * 1000;
 }
-function disconnectSync() {
+function stopSync() {
+  syncGeneration++;
   syncSession = undefined;
   clearTimeout(syncTimeout);
   statusSync("Modo local");
+}
+function disconnectSync() {
+  const session = syncSession;
+  if (session) session.remember = false;
+  forgetSession(who);
+  stopSync();
   render();
+  if (session && navigator.onLine) {
+    api(session, "/auth/v1/logout?scope=local", {
+      method: "POST",
+      token: session.token,
+    }).catch(() => {});
+  }
 }
 function scheduleSync() {
   if (
@@ -215,14 +369,14 @@ async function syncNow(interactive = false) {
   let requeue = false;
   try {
     if (Date.now() + 60000 >= session.expires) {
-      const refresh = await api(
-        session,
-        "/auth/v1/token?grant_type=refresh_token",
-        { method: "POST", body: { refresh_token: session.refresh } },
-      );
-      if (!refresh.ok)
-        throw new Error("La sesión expiró. Cerrá sesión y volvé a conectar.");
-      setTokens(session, refresh.data);
+      if (!(await refreshSession(session))) {
+        if (session === syncSession) {
+          disconnectSync();
+          statusSync("La sesión expiró. Volvé a conectar tu cuenta.");
+        }
+        return;
+      }
+      if (session !== syncSession || who !== session.profile) return;
     }
     const path = "/rest/v1/gym_duo_profiles";
     const rowQuery = `?owner_id=eq.${encodeURIComponent(session.owner)}`;
@@ -283,7 +437,13 @@ async function syncNow(interactive = false) {
       Object.assign(local, syncPayload(payload, local), {
         syncOwner: { id: session.owner, url: session.url },
       });
-      if (save({ remote: true })) statusSync("Sincronizado.");
+      if (save({ remote: true })) {
+        statusSync("Sincronizado.");
+        if (session.remember && session.rememberPending) {
+          session.rememberPending = false;
+          rememberSession(session);
+        }
+      }
       if (page === "Progreso" && !document.activeElement?.matches("input"))
         render();
       return;
@@ -298,8 +458,19 @@ async function syncNow(interactive = false) {
     );
   } finally {
     syncBusy = false;
-    if (requeue) scheduleSync();
+    if (requeue || (syncSession && syncSession !== session)) scheduleSync();
+    if (who !== session.profile && !syncSession) reconnectSync();
   }
 }
-window.addEventListener("online", () => syncNow());
-window.addEventListener("focus", () => syncNow());
+window.addEventListener("online", resumeOrSync);
+window.addEventListener("focus", resumeOrSync);
+window.addEventListener("storage", (event) => {
+  if (
+    event.key === rememberedKey(who) &&
+    !event.newValue &&
+    syncSession?.remember
+  ) {
+    stopSync();
+    if (page === "Coach") render();
+  }
+});

@@ -5,6 +5,7 @@ const { runInNewContext } = require("node:vm");
 const {
   weeklySessions,
   trainingBlock,
+  fourWeekSummary,
   validSet,
   validBackup,
   migrate,
@@ -229,4 +230,34 @@ test("routine blocks advance after 24 distinct complete training days", () => {
     { index: 0, within: 23 },
   );
   assert.deepEqual(trainingBlock(logs, "2026-12-03"), { index: 1, within: 0 });
+});
+
+test("four-week summary keeps missing weeks empty and compares actual loaded sets", () => {
+  const measure = [
+    { date: "2026-11-05", weight: 93 },
+    { date: "2026-11-06", weight: 82, waist: 92 },
+    { date: "2026-11-06", waist: 90 },
+    { date: "2026-11-12", weight: 80 },
+    { date: "2026-12-03", weight: 79, waist: 87 },
+  ];
+  const logs = [
+    {
+      date: "2026-11-15",
+      entries: [
+        {
+          id: "chest",
+          sets: [
+            { kg: 10, reps: 10, rir: 2 },
+            { kg: 12, reps: 8, rir: 2 },
+          ],
+        },
+      ],
+    },
+  ];
+  const summary = fourWeekSummary(measure, logs, ["chest"], "2026-12-03");
+  assert.equal(summary[0].weight, 81);
+  assert.equal(summary[0].waist, 90);
+  assert.equal(summary[1].strongest.get("chest").reps, 8);
+  assert.equal(summary[2].weight, null);
+  assert.equal(summary[3].waist, 87);
 });

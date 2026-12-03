@@ -88,12 +88,13 @@ test("mobile navigation, schedule, separate drafts, full workout and timer contr
   await expect(
     page.getByRole("heading", { name: "Sesiones · 1" }),
   ).toBeVisible();
-  await page.locator("summary").first().click();
+  await page.locator("summary").filter({ hasText: "Día 1" }).click();
   await expect(page.getByText(/25 lb × 12 reps/).first()).toBeVisible();
   await nav(page, "Inicio");
   await expect(page.getByText("1/4")).toBeVisible();
   await page.getByRole("button", { name: "Ver progreso" }).click();
   await page.getByLabel("Peso (kg)").fill("76");
+  await page.getByText("Otras medidas opcionales").click();
   await page.getByLabel("Brazo (cm)").fill("35");
   await page.getByRole("button", { name: "Guardar medición" }).click();
   await expect(page.getByText(/76.*35/)).toBeVisible();
@@ -358,6 +359,7 @@ test("browser sync merges both devices and survives an offline write using simul
     second = await browser.newContext(settings);
   const owner = "00000000-0000-4000-8000-000000000001";
   let row;
+  let refreshes = 0;
   for (const context of [first, second])
     await context.route("https://gym-example.supabase.co/**", async (route) => {
       const req = route.request();
@@ -370,12 +372,16 @@ test("browser sync merges both devices and survives an offline write using simul
         route.fulfill({ status, headers, json: data });
       if (req.method() === "OPTIONS") return respond(200, {});
       const url = new URL(req.url());
-      if (url.pathname.startsWith("/auth/"))
+      if (url.pathname.endsWith("/logout"))
+        return route.fulfill({ status: 204, headers });
+      if (url.pathname.startsWith("/auth/")) {
+        if (url.searchParams.get("grant_type") === "refresh_token") refreshes++;
         return respond(200, {
           user: { id: owner },
           access_token: "test-token",
           refresh_token: "test-refresh",
         });
+      }
       if (req.headers().authorization !== "Bearer test-token")
         return respond(401, {});
       if (req.method() === "GET") return respond(200, row ? [row] : []);
@@ -408,13 +414,35 @@ test("browser sync merges both devices and survives an offline write using simul
       await p.getByLabel("Clave publicable").fill("sb_publishable_fake");
       await p.getByLabel("Correo").fill("test@example.test");
       await p.getByLabel("Contraseña").fill("test-password");
-      await p.getByRole("checkbox").check();
+      await p
+        .getByRole("checkbox", { name: /Sincronizar los registros/ })
+        .check();
+      if (p === b)
+        await p.getByRole("checkbox", { name: /Recordar sesión/ }).check();
       await p.getByRole("button", { name: "Conectar y sincronizar" }).click();
       await expect(p.locator("#syncStatus")).toHaveText("Sincronizado.");
       expect(
         await p.evaluate(() => JSON.stringify(localStorage)),
       ).not.toContain("test-token");
     }
+    expect(
+      await a.evaluate(() => localStorage.getItem("gym-duo-remember-Ali")),
+    ).toBeNull();
+    const saved = await b.evaluate(() =>
+      localStorage.getItem("gym-duo-remember-Ali"),
+    );
+    expect(saved).toContain("test-refresh");
+    expect(saved).not.toContain("test-password");
+    await b.reload();
+    await nav(b, "Coach");
+    await expect(b.locator("#syncStatus")).toHaveText("Sincronizado.");
+    expect(refreshes).toBeGreaterThan(0);
+    await profile(b, "Yuran");
+    await nav(b, "Coach");
+    await expect(b.getByText("Conectar cuenta", { exact: true })).toBeVisible();
+    await profile(b, "Ali");
+    await nav(b, "Coach");
+    await expect(b.locator("#syncStatus")).toHaveText("Sincronizado.");
     await second.setOffline(true);
     for (const [p, weight] of [
       [a, "66"],
@@ -431,10 +459,18 @@ test("browser sync merges both devices and survives an offline write using simul
     await a.getByRole("button", { name: "Sincronizar ahora" }).click();
     await expect(a.locator("#syncStatus")).toHaveText("Sincronizado.");
     await nav(a, "Progreso");
-    await expect(a.getByText(/67/)).toBeVisible();
+    await expect(a.getByText(/Peso \(kg\) 67/)).toBeVisible();
     await nav(a, "Coach");
     await a.getByRole("button", { name: "Cerrar sesión" }).click();
     await expect(a.locator("#syncStatus")).toHaveText("Modo local");
+    await nav(b, "Coach");
+    await b.getByRole("button", { name: "Cerrar sesión" }).click();
+    expect(
+      await b.evaluate(() => localStorage.getItem("gym-duo-remember-Ali")),
+    ).toBeNull();
+    await b.reload();
+    await nav(b, "Coach");
+    await expect(b.locator("#syncStatus")).toHaveText("Modo local");
   } finally {
     await first.close();
     await second.close();

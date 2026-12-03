@@ -61,6 +61,60 @@ function validSet(set) {
     set.rir <= 10
   );
 }
+function fourWeekSummary(measurements, logs, exercises, date) {
+  const first = dayNumber(date) - 27;
+  const days = new Map();
+  for (const item of measurements) {
+    if (!validDate(item.date)) continue;
+    const day = dayNumber(item.date);
+    if (day >= first && item.date <= date) {
+      const values = days.get(day) || {};
+      for (const key of ["weight", "waist"]) {
+        if (Number.isFinite(item[key]) && item[key] > 0)
+          values[key] = item[key];
+      }
+      days.set(day, values);
+    }
+  }
+  return Array.from({ length: 4 }, (_, index) => {
+    const start = first + index * 7;
+    const end = start + 6;
+    const iso = (day) => new Date(day * 86400000).toISOString().slice(0, 10);
+    const entries = [...days]
+      .filter(([day]) => day >= start && day <= end)
+      .map(([, values]) => values);
+    const averages = Object.fromEntries(
+      ["weight", "waist"].map((key) => {
+        const values = entries.map((item) => item[key]).filter(Number.isFinite);
+        return [
+          key,
+          values.length
+            ? values.reduce((sum, value) => sum + value, 0) / values.length
+            : null,
+        ];
+      }),
+    );
+    const strongest = new Map();
+    for (const log of logs) {
+      const day = dayNumber(log.date);
+      if (!(day >= start && day <= end)) continue;
+      for (const { id, sets } of log.entries) {
+        if (!exercises.includes(id)) continue;
+        for (const set of sets) {
+          if (!validSet(set) || !set.kg) continue;
+          const previous = strongest.get(id);
+          if (
+            !previous ||
+            set.kg > previous.kg ||
+            (set.kg === previous.kg && set.reps > previous.reps)
+          )
+            strongest.set(id, set);
+        }
+      }
+    }
+    return { start: iso(start), end: iso(end), ...averages, strongest };
+  });
+}
 const BLOCK_SESSIONS = 24;
 function trainingBlock(logs, date) {
   const completed = new Set(
@@ -326,6 +380,7 @@ if (typeof module !== "undefined")
     monday,
     weeklySessions,
     trainingBlock,
+    fourWeekSummary,
     validSet,
     validBackup,
     migrate,

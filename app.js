@@ -572,15 +572,87 @@ const measures = [
   ["chest", "Pecho (cm)"],
   ["arm", "Brazo (cm)"],
 ];
+function measureFields(fields) {
+  return fields
+    .map(
+      ([key, label]) =>
+        `<label>${label}<input name="${key}" type="number" min="1" max="350" step=".01" inputmode="decimal"></label>`,
+    )
+    .join("");
+}
+function recentProgress(user) {
+  const mainLifts = [
+    ...new Set(
+      [plans, alternatePlans].flatMap((program) =>
+        program[who]
+          .slice(0, who === "Yuran" ? 3 : 4)
+          .flatMap(([, ids]) =>
+            [ids[0], benchOptions[ids[0]]?.fallback].filter(Boolean),
+          ),
+      ),
+    ),
+  ];
+  const weeks = fourWeekSummary(user.measure, user.logs, mainLifts, today());
+  const format = new Intl.NumberFormat("es-CR", { maximumFractionDigits: 1 });
+  const trend = (key) => {
+    const values = weeks.map((week) => week[key]).filter(Number.isFinite);
+    if (values.length < 2)
+      return "Hace falta medir en dos semanas distintas para comparar.";
+    const change = Math.round((values.at(-1) - values[0]) * 10) / 10;
+    return `${change > 0 ? "+" : ""}${format.format(change)} ${key === "weight" ? "kg" : "cm"} entre la primera y la última semana con datos.`;
+  };
+  const rows = [
+    ["Peso promedio (kg)", "weight"],
+    ["Cintura promedio (cm)", "waist"],
+  ].map(
+    ([label, key]) =>
+      `<tr><th scope="row">${label}</th>${weeks.map((week) => `<td>${week[key] === null ? "—" : format.format(week[key])}</td>`).join("")}</tr>`,
+  );
+  const lifts = mainLifts.filter((id) =>
+    weeks.some((week) => week.strongest.has(id)),
+  );
+  return `<section class="card"><h2>Últimas 4 semanas</h2>
+    <p><strong>Peso</strong> · ${trend("weight")}</p>
+    <p><strong>Cintura</strong> · ${trend("waist")}</p>
+    <div class="progress-table"><table><thead><tr><th scope="col">Medida</th>${weeks
+      .map(
+        (week) =>
+          `<th scope="col"><time datetime="${week.start}" title="${week.start} a ${week.end}">${week.start.slice(8)}/${week.start.slice(5, 7)}</time></th>`,
+      )
+      .join("")}</tr></thead>
+    <tbody>${rows.join("")}</tbody></table></div>
+    <h3>Ejercicios principales</h3>
+    <p class="muted">Serie con más carga de cada semana. Las fechas indican el inicio de cada semana del resumen.</p>
+    ${
+      lifts.length
+        ? `<div class="progress-table"><table><thead><tr><th scope="col">Ejercicio</th>${weeks
+            .map(
+              (week) =>
+                `<th scope="col">${week.start.slice(8)}/${week.start.slice(5, 7)}</th>`,
+            )
+            .join("")}</tr></thead>
+    <tbody>${lifts
+      .map(
+        (id) =>
+          `<tr><th scope="row">${E[id][0]}</th>${weeks
+            .map((week) => {
+              const set = week.strongest.get(id);
+              return `<td>${set ? `${lb(set.kg)} lb<br>× ${set.reps}` : "—"}</td>`;
+            })
+            .join("")}</tr>`,
+      )
+      .join("")}</tbody></table></div>`
+        : "<p>Registrá un ejercicio principal con carga para ver tu evolución.</p>"
+    }</section>`;
+}
 function progress() {
   const user = person();
-  return `<h1>Progreso</h1><section class="card"><h2>Tendencia de cintura</h2><p>${waistTrend()}</p><p class="muted">Tomá la medida en condiciones parecidas. El trabajo de abdomen fortalece el torso. La pérdida de grasa ocurre a nivel general.</p></section><section class="card"><h2>Nueva medición</h2>
-    <form onsubmit="measure(event)"><div class="grid">${measures
-      .map(
-        ([key, label]) =>
-          `<label>${label}<input name="${key}" type="number" min="1" max="350" step=".01" inputmode="decimal"></label>`,
-      )
-      .join("")}</div>
+  return `<h1>Progreso</h1>${recentProgress(user)}<section class="card"><h2>Nueva medición</h2>
+    <form onsubmit="measure(event)"><div class="grid">${measureFields(measures.slice(0, 2))}</div>
+    <details><summary>Otras medidas opcionales</summary>
+      <p class="muted">Usá una cinta métrica flexible de costura. Para el brazo, medí el mismo lado a mitad entre hombro y codo, con el brazo relajado y la cinta sin apretar.</p>
+      <div class="grid">${measureFields(measures.slice(2))}</div>
+    </details>
     <button class="primary">Guardar medición</button></form></section>
     <section class="card"><h2>Mediciones</h2>${
       user.measure.length
@@ -837,11 +909,12 @@ function init() {
     }
   }
   $("profile").onchange = (event) => {
-    if (syncSession) disconnectSync();
+    stopSync();
     who = event.target.value;
     if ($("modal").open) closeTechnique();
     save();
     go("Inicio");
+    reconnectSync();
   };
   state.shopStart = validDate(state.shopStart || "")
     ? state.shopStart
@@ -852,6 +925,7 @@ function init() {
   render();
   save();
   setInterval(tickRest, 250);
+  reconnectSync();
   if ("serviceWorker" in navigator)
     navigator.serviceWorker.register("./sw.js").catch(() => {
       notice("La instalación sin conexión no está disponible todavía.");
