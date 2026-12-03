@@ -123,7 +123,20 @@ test("nutrition, shopping reset, review, plates and export/restore", async ({
 }) => {
   await page.clock.install({ time: new Date("2026-12-02T12:00:00") });
   await page.goto("./");
+  await expect(page.locator("html")).toHaveAttribute("data-profile", "Yuran");
+  await expect(page.locator(".food-thumbnail")).toHaveCount(3);
   await page.getByRole("button", { name: "Ver alimentación" }).click();
+  const photos = page.locator(".recipe-card .food-photo");
+  const verifyPhotos = async () => {
+    await expect(photos).toHaveCount(3);
+    for (const photo of await photos.all()) {
+      await photo.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => photo.evaluate((img) => img.naturalWidth))
+        .toBeGreaterThan(0);
+    }
+  };
+  await verifyPhotos();
   const yurans = await page
     .getByText(/kcal.*g proteína/)
     .first()
@@ -158,10 +171,16 @@ test("nutrition, shopping reset, review, plates and export/restore", async ({
   await expect(
     page.getByRole("heading", { name: "Gallo pinto con huevos" }),
   ).toBeVisible();
+  await verifyPhotos();
   const checkbox = page.getByRole("checkbox").first();
   await checkbox.check();
   await page.reload();
   await profile(page, "Ali");
+  await expect(page.locator("html")).toHaveAttribute("data-profile", "Ali");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+    "content",
+    "#211522",
+  );
   await nav(page, "Comidas");
   await expect(page.getByText(/kcal.*g proteína/).first()).not.toHaveText(
     yurans,
@@ -527,4 +546,71 @@ test("progression cues compare two days, honor fatigue and keep Saturday light",
   await firstSession(page);
   await expect(page.getByText(/Evitá aumentar la carga/)).toHaveCount(4);
   await expect(page.locator('[data-exercise="chest"]')).toHaveCount(2);
+});
+
+test("completed training switches the program and preserves a draft from the previous block", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-12-03T12:00:00") });
+  await page.addInitScript(() => {
+    if (localStorage.getItem("gym-duo-v1")) return;
+    const set = { kg: 10, reps: 10, rir: 3 };
+    const logs = Array.from({ length: 23 }, (_, index) => ({
+      date: new Date(Date.UTC(2026, 10, 1 + index)).toISOString().slice(0, 10),
+      day: index % 4,
+      entries: [{ id: "chest", sets: [set] }],
+    }));
+    localStorage.setItem(
+      "gym-duo-v1",
+      JSON.stringify({
+        who: "Yuran",
+        people: {
+          Yuran: {
+            start: "2026-11-01",
+            logs,
+            measure: [
+              { date: "2026-11-20", weight: 76, waist: 90 },
+              { date: "2026-11-30", weight: 76, waist: 89 },
+            ],
+            draft: { "1-preacher": [set] },
+          },
+        },
+      }),
+    );
+  });
+  await page.goto("./");
+  await expect(
+    page.getByText(/−1 cm|-1 cm desde la medición anterior/),
+  ).toBeVisible();
+  await nav(page, "Entrenar");
+  await expect(
+    page.getByRole("heading", { name: "Bloque 1", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Abrir sesión" }).first().click();
+  for (const row of await page.locator("[data-series]").all()) {
+    const fields = row.getByRole("spinbutton");
+    for (const [index, value] of ["20", "10", "3"].entries())
+      await fields.nth(index).fill(value);
+  }
+  await page
+    .getByRole("button", { name: "Guardar sesión", exact: true })
+    .click();
+  await nav(page, "Entrenar");
+  await expect(
+    page.getByRole("heading", { name: "Bloque 2", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Press y tríceps", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Abrir sesión" }).nth(1).click();
+  await expect(
+    page.getByRole("heading", { name: "Curl predicador con mancuerna" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .locator('[data-exercise="preacher"]')
+      .first()
+      .getByRole("spinbutton")
+      .first(),
+  ).toHaveValue("22.05");
 });

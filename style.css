@@ -408,3 +408,109 @@ summary {
   margin: 0;
   font-weight: 650;
 }
+
+:root[data-profile="Yuran"] {
+  --bg: #101a26;
+  --panel: #172433;
+  --field: #101d2b;
+  --line: #354c61;
+  --text: #f2f7fc;
+  --muted: #bbcbd9;
+  --accent: #91d9ff;
+  --ink: #0e2635;
+  --surface-active: #263c51;
+  --hero-start: #102033;
+  --hero-mid: #102033da;
+}
+:root[data-profile="Ali"] {
+  --bg: #211522;
+  --panel: #302032;
+  --field: #231725;
+  --line: #624258;
+  --text: #fff4f8;
+  --muted: #e1becd;
+  --accent: #ffc2cf;
+  --ink: #3a1726;
+  --surface-active: #4a2d43;
+  --hero-start: #341e35;
+  --hero-mid: #341e35dd;
+}
+[data-profile] button,
+[data-profile] nav button[aria-current],
+[data-profile] .today-days .planned,
+[data-profile] #timer {
+  background: var(--surface-active);
+}
+[data-profile] nav button:not([aria-current]) {
+  background: transparent;
+}
+[data-profile] button.primary,
+[data-profile] button[aria-pressed="true"],
+[data-profile] .today-days .done {
+  color: var(--ink);
+  background: var(--accent);
+}
+[data-profile] input,
+[data-profile] select,
+[data-profile] #timer,
+[data-profile] .today-hero {
+  border-color: var(--line);
+}
+[data-profile] .hero::after {
+  background: linear-gradient(
+    90deg,
+    var(--hero-start) 25%,
+    var(--hero-mid) 52%,
+    transparent
+  );
+}
+[data-profile="Yuran"] .today-hero {
+  border-radius: 12px;
+  border-left: 4px solid var(--accent);
+}
+[data-profile="Yuran"] .hero img {
+  filter: grayscale(1) contrast(1.13);
+}
+[data-profile="Ali"] .today-hero {
+  border-radius: 28px;
+}
+[data-profile="Ali"] .hero img {
+  filter: saturate(0.72) sepia(0.15);
+}
+[data-profile="Ali"] .today-days span {
+  border-radius: 20px;
+}
+.recipe-figure {
+  position: relative;
+  margin: 0 0 14px;
+}
+.food-photo {
+  display: block;
+  width: 100%;
+  height: clamp(150px, 44vw, 290px);
+  object-fit: cover;
+  border-radius: 12px;
+}
+.recipe-figure figcaption {
+  position: absolute;
+  inset: auto 8px 8px auto;
+  color: white;
+  background: #111c;
+  border-radius: 12px;
+  padding: 3px 8px;
+  font-size: 0.75rem;
+}
+.today-food dl div {
+  grid-template-columns: 54px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 0;
+}
+.food-thumbnail {
+  grid-row: 1 / span 2;
+  width: 54px;
+  height: 54px;
+  border-radius: 9px;
+  object-fit: cover;
+}
