@@ -40,7 +40,13 @@
       <div id="utility-content"></div>
     </dialog>
     <dialog id="class-player" aria-labelledby="class-player-title">
-      <div class="line"><h2 id="class-player-title"></h2><button type="button" onclick="$('class-player').close()">Cerrar video</button></div>
+      <div class="class-player-header">
+        <h2 id="class-player-title"></h2>
+        <div class="class-player-actions">
+          <button id="class-expand" type="button" aria-pressed="false" disabled>Pantalla grande</button>
+          <button type="button" onclick="$('class-player').close()">Cerrar video</button>
+        </div>
+      </div>
       <div id="class-player-content"></div>
     </dialog>
     <dialog id="modal" aria-label="Técnica del ejercicio"></dialog>
