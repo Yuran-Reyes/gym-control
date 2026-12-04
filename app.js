@@ -130,13 +130,15 @@ function workoutFocus(index) {
 function home() {
   const date = today();
   const weekday = dayNumber(date) - monday(date);
-  const slot = sessionDays.indexOf(weekday);
+  const schedule = scheduledDays(date, person().weekMove);
+  const slot = schedule.indexOf(weekday);
   const done = completed();
+  const move = suggestWeekMove(who, person(), date);
   const latest = person()
     .measure.slice()
     .sort((a, b) => b.date.localeCompare(a.date))
     .find((item) => item.weight > 0);
-  const draft = sessionDays.findIndex(
+  const draft = schedule.findIndex(
     (_, idx) =>
       !done.has(idx) &&
       workout(idx)[1].some((id) => {
@@ -149,13 +151,15 @@ function home() {
       }),
   );
   const next = draft >= 0 ? draft : slot >= 0 && !done.has(slot) ? slot : -1;
-  const upcoming = sessionDays.findIndex(
-    (scheduled, index) => scheduled > weekday && !done.has(index),
+  const upcomingDay = Math.min(
+    ...schedule.filter(
+      (scheduled, index) => scheduled > weekday && !done.has(index),
+    ),
   );
-  const upcomingSlot = upcoming < 0 ? 0 : upcoming;
-  const upcomingDate = isoDay(
-    monday(date) + sessionDays[upcomingSlot] + (upcoming < 0 ? 7 : 0),
-  );
+  const upcomingOffset = Number.isFinite(upcomingDay)
+    ? upcomingDay
+    : 7 + sessionDays[0];
+  const upcomingDate = isoDay(monday(date) + upcomingOffset);
   const status =
     draft >= 0
       ? "Tenés una sesión en curso"
@@ -172,14 +176,21 @@ function home() {
     ${
       next >= 0
         ? `<h2>${workout(next)[0]}</h2>`
-        : `<p class="today-next">Próxima sesión <strong>${calendar[sessionDays[upcomingSlot]]} ${Number(upcomingDate.slice(8))}</strong></p>`
+        : `<p class="today-next">Próxima sesión <strong>${calendar[upcomingOffset % 7]} ${Number(upcomingDate.slice(8))}</strong></p>`
     }
     ${button(draft >= 0 ? "Retomar sesión" : next >= 0 ? "Entrenar ahora" : "Ver semana", next >= 0 ? `openDay(${next})` : "go('Entrenar')", true)}</div>
     <img src="${who === "Ali" ? "assets/ali-dashboard.jpg" : "assets/demo/chest.jpg"}" alt="" width="420" height="270"></section>
+    ${
+      move
+        ? `<section class="card week-change"><h2>Reacomodar mi semana</h2>
+      <p>Pasá <strong>${workout(move.slot)[0]}</strong> del ${calendar[sessionDays[move.slot]].toLowerCase()} al <strong>${calendar[move.to].toLowerCase()} ${Number(isoDay(move.week + move.to).slice(8))}</strong>.</p>
+      ${button("Aceptar cambio", `acceptWeekMove(${move.slot},${move.to})`, true)}</section>`
+        : ""
+    }
     <section class="card today-week"><h2>Tu semana</h2>
     <div class="today-days">${calendar
       .map((name, index) => {
-        const exercise = sessionDays.indexOf(index);
+        const exercise = schedule.indexOf(index);
         const state =
           exercise < 0
             ? "Descanso"
@@ -212,10 +223,26 @@ const calendar = [
   "Sábado",
   "Domingo",
 ];
-const sessionDays = [0, 1, 3, 5];
+function acceptWeekMove(slot, to) {
+  const user = person();
+  const move = suggestWeekMove(who, user, today());
+  if (!move || move.slot !== slot || move.to !== to) {
+    render();
+    return notice("Revisá la semana. La sugerencia cambió.");
+  }
+  const previous = user.weekMove;
+  user.weekMove = move;
+  if (!save()) {
+    user.weekMove = previous;
+    return;
+  }
+  render();
+  notice("Semana actualizada.");
+}
 function training() {
   const done = completed();
   const weekday = dayNumber(today()) - monday(today());
+  const schedule = scheduledDays(today(), person().weekMove);
   const loggedSets = person()
     .logs.filter((log) => monday(log.date) === monday(today()))
     .reduce(
@@ -226,7 +253,7 @@ function training() {
   const block = currentBlock();
   const dayCard = (index) => {
     const name = calendar[index];
-    const slot = sessionDays.indexOf(index);
+    const slot = schedule.indexOf(index);
     return `<div class="card" data-training-day="${slot}" ${weekday === index ? 'aria-current="date"' : ""}><small>${name}${weekday === index ? " · Hoy" : ""}</small>
         <h2>${slot < 0 ? "Descanso" : workout(slot)[0]}</h2>
         ${slot < 0 ? "" : `<p>${done.has(slot) ? "Registrada esta semana" : `${workout(slot)[1].length} ejercicios`}</p>${button("Abrir sesión", `openDay(${slot})`, true)}`}</div>`;
@@ -631,7 +658,9 @@ function food() {
 function showUtilityMenu() {
   const next = isoDay(dayNumber(state.shopStart) + 15);
   const date = page === "Comidas" ? menuDate : today();
-  const training = sessionDays.includes(dayNumber(date) - monday(date));
+  const training = scheduledDays(date, person().weekMove).includes(
+    dayNumber(date) - monday(date),
+  );
   $("utility-content").innerHTML =
     `    <details id="food-supplements" class="card" data-panel><summary>Suplementos del día</summary>
       <p><strong>Creatina monohidratada</strong> · Si ya decidiste tomarla, va a diario, también en descanso. Puede aumentar el peso por el agua retenida. Podés tomarla con agua junto al almuerzo. Si tenés una cirugía programada o tomás medicación, consultá primero con tu equipo clínico.</p>

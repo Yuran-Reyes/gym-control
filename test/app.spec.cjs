@@ -618,7 +618,7 @@ test("existing service worker upgrades while the app stays open and keeps local 
     page.getByRole("button", { name: "Actualizar DUO" }),
   ).toBeHidden();
   const keys = await page.evaluate(() => caches.keys());
-  expect(keys).toContain("gym-duo-v28-video-grande");
+  expect(keys).toContain("gym-duo-v29-semana");
   expect(keys).toContain("unrelated-cache");
   expect(keys).not.toContain("gym-duo-test-legacy");
 });
@@ -1233,5 +1233,56 @@ test("extra classes play inside DUO and a saved video replays offline", async ({
     .click();
   await expect(page.getByRole("heading", { name: "Video local" })).toHaveCount(
     0,
+  );
+});
+
+test("a weekly swap needs approval, survives reload and keeps the session identity", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-12-02T12:00:00") });
+  await page.addInitScript(() => {
+    if (localStorage.getItem("gym-duo-v1")) return;
+    const user = {
+      start: "2026-11-30",
+      measure: [],
+      draft: {},
+      logs: [
+        {
+          date: "2026-11-30",
+          day: 0,
+          entries: [{ id: "chest", sets: [{ kg: 10, reps: 10, rir: 3 }] }],
+        },
+      ],
+    };
+    localStorage.setItem(
+      "gym-duo-v1",
+      JSON.stringify({ who: "Yuran", people: { Yuran: user } }),
+    );
+  });
+  await page.goto("./");
+  const suggestion = page.locator(".week-change");
+  await expect(suggestion).toContainText("del martes al miércoles 2");
+  await nav(page, "Entrenar");
+  await expect(page.locator(".schedule").first()).toContainText("Descanso");
+  await nav(page, "Inicio");
+  await page.getByRole("button", { name: "Aceptar cambio" }).click();
+  await expect(suggestion).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Entrenar ahora" }),
+  ).toBeVisible();
+  await page.reload();
+  await nav(page, "Entrenar");
+  const todayCard = page.locator('.schedule [aria-current="date"]');
+  await expect(todayCard).toHaveAttribute("data-training-day", "1");
+  await expect(todayCard).toContainText("Espalda y bíceps");
+  await profile(page, "Ali");
+  await nav(page, "Entrenar");
+  await expect(page.locator(".schedule").first()).toContainText("Descanso");
+  await profile(page, "Yuran");
+  await page.clock.fastForward(5 * 86400000);
+  await nav(page, "Entrenar");
+  await expect(page.locator('.schedule [aria-current="date"]')).toHaveAttribute(
+    "data-training-day",
+    "0",
   );
 });

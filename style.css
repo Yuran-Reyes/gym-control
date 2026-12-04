@@ -716,3 +716,7 @@ input, textarea, [contenteditable="true"] {
 .training-heading {
   flex-wrap: wrap;
 }
+
+.week-change {
+  border-inline-start: 4px solid var(--accent);
+}
