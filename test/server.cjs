@@ -7,6 +7,7 @@ const types = {
   ".js": "application/javascript",
   ".css": "text/css",
   ".jpg": "image/jpeg",
+  ".ics": "text/calendar; charset=utf-8",
   ".png": "image/png",
   ".json": "application/json",
   ".webm": "video/webm",

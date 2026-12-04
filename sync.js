@@ -444,7 +444,11 @@ async function syncNow(interactive = false) {
           rememberSession(session);
         }
       }
-      if (page === "Progreso" && !document.activeElement?.matches("input"))
+      if (
+        page === "Progreso" &&
+        !scaleRequest &&
+        !document.activeElement?.matches("input")
+      )
         render();
       return;
     }
