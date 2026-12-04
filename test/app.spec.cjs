@@ -612,7 +612,7 @@ test("existing service worker upgrades while the app stays open and keeps local 
     page.getByRole("button", { name: "Actualizar DUO" }),
   ).toBeHidden();
   const keys = await page.evaluate(() => caches.keys());
-  expect(keys).toContain("gym-duo-v25-adaptativa");
+  expect(keys).toContain("gym-duo-v26-clases");
   expect(keys).toContain("unrelated-cache");
   expect(keys).not.toContain("gym-duo-test-legacy");
 });
@@ -1068,4 +1068,102 @@ test("mobile gestures navigate, refresh and put Friday rest first", async ({
   } finally {
     await context.close();
   }
+});
+
+test("extra classes play inside DUO and a saved video replays offline", async ({
+  page,
+  context,
+}) => {
+  await context.route("https://www.youtube-nocookie.com/embed/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<p>Reproductor de prueba</p>",
+    }),
+  );
+  await page.goto("./");
+  const openClasses = async () => {
+    await nav(page, "Entrenar");
+    await page.getByRole("button", { name: "Clases extra" }).click();
+  };
+  await openClasses();
+  await expect(
+    page.getByRole("heading", { name: "Clases extra" }),
+  ).toBeVisible();
+  const iframeRequest = page.waitForRequest((request) =>
+    request.url().includes("/embed/Ng7v8lPokx4"),
+  );
+  await page.getByRole("button", { name: "Ver clase" }).first().click();
+  const embed = await iframeRequest;
+  expect(new URL(embed.headers().referer).origin).toBe(
+    new URL(page.url()).origin,
+  );
+  await expect(
+    page
+      .frameLocator("#class-player iframe")
+      .getByText("Reproductor de prueba"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Cerrar video" }).click();
+  await expect(page.locator("#class-player iframe")).toHaveCount(0);
+
+  await openPanel(page, "add-class");
+  await page.getByLabel("Título").fill("Mi enlace");
+  await page
+    .getByLabel("Enlace de YouTube")
+    .fill("https://example.org/watch?v=GDLoVPOukaY");
+  await page.getByRole("button", { name: "Guardar clase" }).click();
+  await expect(page.locator("#class-save-status")).toContainText(
+    "enlace válido",
+  );
+  await page
+    .getByLabel("Enlace de YouTube")
+    .fill("https://youtu.be/GDLoVPOukaY");
+  await page.getByRole("button", { name: "Guardar clase" }).click();
+  await expect(page.getByRole("heading", { name: "Mi enlace" })).toBeVisible();
+
+  await openPanel(page, "add-class");
+  await page.getByLabel("Título").fill("Video local");
+  await page
+    .getByLabel("O elegí un video del teléfono")
+    .setInputFiles("assets/demo/bridge.mp4");
+  await page.getByRole("button", { name: "Guardar clase" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Video local" }),
+  ).toBeVisible();
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => null));
+  await expect
+    .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller))
+    .toBe(true);
+  await context.setOffline(true);
+  await page.reload();
+  await openClasses();
+  await page
+    .locator(".extra-class")
+    .filter({ hasText: "Video local" })
+    .getByRole("button", { name: "Ver clase" })
+    .click();
+  const video = page.locator("#class-player video");
+  await video.evaluate(async (element) => {
+    element.muted = true;
+    await element.play();
+  });
+  await expect
+    .poll(() => video.evaluate((element) => element.currentTime))
+    .toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Cerrar video" }).click();
+  await profile(page, "Ali");
+  await openClasses();
+  await expect(page.getByRole("heading", { name: "Video local" })).toHaveCount(
+    0,
+  );
+  await profile(page, "Yuran");
+  await openClasses();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page
+    .locator(".extra-class")
+    .filter({ hasText: "Video local" })
+    .getByRole("button", { name: "Quitar" })
+    .click();
+  await expect(page.getByRole("heading", { name: "Video local" })).toHaveCount(
+    0,
+  );
 });

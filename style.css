@@ -628,3 +628,49 @@ input, textarea, [contenteditable="true"] {
 .meal-week button[aria-pressed="true"] small {
   color: inherit;
 }
+
+.extra-class-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 10px;
+}
+.extra-class {
+  margin: 0;
+  border-top: 3px solid var(--accent);
+}
+.extra-class > small {
+  color: var(--accent);
+}
+.extra-class-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#add-class {
+  margin-top: 12px;
+}
+#class-player .line {
+  align-items: flex-start;
+}
+#class-player .line button {
+  flex: 0 0 auto;
+}
+#class-player iframe {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 200px;
+  border: 0;
+  border-radius: 9px;
+  background: #000;
+}
+.training-heading h1 {
+  margin: 0;
+}
+.training-heading > button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.training-heading {
+  flex-wrap: wrap;
+}

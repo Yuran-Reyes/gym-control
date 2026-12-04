@@ -1,5 +1,5 @@
 importScripts("./media.js");
-const CACHE = "gym-duo-v25-adaptativa";
+const CACHE = "gym-duo-v26-clases";
 const SHELL = [
   "./",
   "./index.html",
@@ -10,6 +10,7 @@ const SHELL = [
   "./app.js",
   "./sync.js",
   "./start.js",
+  "./classes.js",
   "./media.js",
   "./manifest.json",
   ...["avena", "pinto", "pollo", "carne", "ensalada", "atun"].map(
