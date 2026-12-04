@@ -47,7 +47,17 @@ Las pruebas ejecutan PostgreSQL con PGlite para validar RLS, permisos y control 
 
 Las imágenes de los platos son referencias de Wikimedia Commons. [Autores, licencias y modificaciones](assets/food/README.md).
 
-La rutina alterna entre dos bloques cada 24 días con una sesión completa guardada. Una sesión a medias conserva el bloque en que se empezó. La tendencia de cintura compara las dos fechas más recientes con mediciones.
+Cada perfil tiene dos rutinas alternadas. DUO revisa el cambio de bloque al
+acumular 24 días distintos con sesiones completas. Si tres de los últimos
+cuatro días muestran repetidamente series cerca del fallo, mantiene el bloque
+y vuelve a revisar tras cada sesión completa. Un borrador conserva el bloque
+en que se empezó. Las sesiones nuevas parten de tres series por ejercicio, con
+dos cuando hay fatiga alta y en el sábado ligero de Yurán.
+
+En la sesión guiada, dos resultados comparables a la misma carga y con al menos
+dos repeticiones en reserva permiten sugerir una repetición adicional dentro
+del rango. Las cargas se confirman manualmente. La tendencia de cintura
+compara las dos fechas más recientes con mediciones.
 
 La portada de Ali usa una imagen generada de una atleta. Las demostraciones de técnica conservan sus propias fuentes.
 
