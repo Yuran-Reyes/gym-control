@@ -221,8 +221,14 @@ function training() {
       })
       .join("")}</div>
     <details id="training-plan" class="card" data-panel><summary>Plan y recuperación</summary>
-      <h2>Bloque ${block.index + 1}</h2><p>${block.within}/${BLOCK_SESSIONS} sesiones completas.</p>
-      <progress aria-label="Avance del bloque" max="${BLOCK_SESSIONS}" value="${block.within}"></progress>
+      <h2>Bloque ${block.index + 1}</h2>
+      <p>${
+        block.within >= BLOCK_SESSIONS
+          ? "Bloque extendido. Varias sesiones recientes quedaron cerca del fallo. El plan se revisa después de cada sesión completa."
+          : `${block.within}/${BLOCK_SESSIONS} sesiones completas para revisar la rutina.`
+      }</p>
+      <progress aria-label="Avance del bloque" max="${BLOCK_SESSIONS}" value="${Math.min(block.within, BLOCK_SESSIONS)}"></progress>
+      <p>La base es de 3 series por ejercicio. Los borradores conservan sus series registradas. Con fatiga alta, la próxima sesión empieza con 2${who === "Yuran" ? ", igual que el sábado ligero" : ""}.</p>
       ${recovery()}
     </details>`;
 }
@@ -237,15 +243,8 @@ function setCount(id) {
   const saved = Number.isInteger(draftCount) ? draftCount : draftCount?.[id];
   if (saved === 2 || saved === 3) return saved;
   if (review?.fatigue === "high") return 2;
-  if (who === "Yuran") return day !== 3 && workout(day)[1][0] === id ? 3 : 2;
-  const completedDays = new Set(
-    user.logs.filter((log) => !log.partial).map((log) => log.date),
-  ).size;
-  const recent =
-    validDate(review?.date) &&
-    review.date <= today() &&
-    dayNumber(today()) - dayNumber(review.date) < 28;
-  return review?.approved && recent && completedDays >= 8 ? 3 : 2;
+  if (who === "Yuran" && day === 3) return 2;
+  return 3;
 }
 function exerciseGoal(previous, target, count) {
   if (!previous || target.unit !== "reps") return "";
@@ -314,16 +313,29 @@ function guidedSession(ids) {
     const previousSet = readDraft(id, index - 1);
     const kg = draft?.kg ?? previousSet?.kg ?? last?.kg ?? (timed ? 0 : null);
     const reserve = draft?.rir ?? previousSet?.rir;
+    const light = who === "Yuran" && day === 3;
+    const suggestedReps = guidedReps(
+      person().logs.filter(
+        (log) => who !== "Yuran" || (log.day === 3) === light,
+      ),
+      id,
+      index,
+      kg,
+      target,
+      today(),
+      !light && person().review?.fatigue !== "high",
+    );
     return `<div class="card guided"><h2>Siguiente serie</h2>
       <div class="line exercise-title"><p><strong>${E[id][0]}</strong><br><span class="muted">Serie ${index + 1} de ${count} · ${target.min}–${target.max} ${target.unit}${id === "sideplank" ? " por lado" : ""}</span></p>${button("Técnica", `tech('${id}')`)}</div>
       <form id="guided-form" data-guided-exercise="${id}" data-guided-series="${index}" onsubmit="saveGuided(event, '${id}', ${index})">
         <div class="grid guided-fields">
           <label>Carga (lb)<input name="load" type="number" min="0" step="any" inputmode="decimal" value="${kg === null ? "" : lb(kg)}" required></label>
-          <label>${timed ? "Segundos hechos" : "Repeticiones hechas"}<input name="amount" type="number" min="1" max="1000" inputmode="numeric" value="${draft?.reps ?? (timed ? "" : target.min)}" required></label>
+          <label>${timed ? "Segundos hechos" : "Repeticiones hechas"}<input name="amount" type="number" min="1" max="1000" inputmode="numeric" value="${draft?.reps ?? suggestedReps}" required></label>
           <label>${timed ? "Reserva de esfuerzo" : "Reps en reserva"}<select name="reserve" required><option value="">Elegí tu reserva</option>
             ${Array.from({ length: 11 }, (_, value) => `<option value="${value}" ${reserve === value ? "selected" : ""}>${value}</option>`).join("")}
           </select></label>
         </div>
+        ${!timed && draft?.reps == null && suggestedReps !== target.min ? '<p class="muted">Reps sugeridas según tus registros. Ajustalas a lo que hagás hoy.</p>' : ""}
         ${timed ? button(`Iniciar cronómetro · ${target.min} s`, `startExerciseTimer('${id}', ${index})`, true) : ""}
         <button type="submit" class="primary">Serie lista</button>
       </form></div>`;
