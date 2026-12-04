@@ -80,7 +80,7 @@ Tools en `ANDROID_BUILD_TOOLS`, y ejecutá `android/build.sh`. El resultado se
 firma fuera del repositorio. Conservá la misma clave de firma para publicar
 actualizaciones que Android pueda instalar sobre la versión anterior.
 
-## Sesión guiada y medidas con cordón
+## Sesión guiada
 
 En **Entrenar**, la tarjeta **Siguiente serie** toma como referencia la carga
 registrada y permite confirmar la serie con sus repeticiones y reserva. En
@@ -88,10 +88,7 @@ plancha, el cronómetro registra los segundos transcurridos hasta el objetivo.
 En plancha lateral cronometra ambos lados y propone el tiempo más corto.
 Confirmar la serie inicia un descanso separado.
 
-En **Progreso → Medirte sin cinta**, la regla se calibra en pantalla con el
-lado corto de una tarjeta estándar. Un cordón sirve para trasladar la
-circunferencia a una superficie plana. El historial marca estas medidas como
-aproximadas. La herramienta no requiere fotos ni permisos de cámara.
+Las medidas antiguas tomadas con cordón siguen en el historial, marcadas como aproximadas.
 
 **Coach → Buscar y actualizar** permite comprobar una nueva versión web.
 DUO también busca cambios al recuperar conexión o volver a primer plano.

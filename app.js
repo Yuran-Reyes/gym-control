@@ -56,7 +56,17 @@ function go(next) {
   render();
   window.scrollTo(0, 0);
 }
+let renderedView;
 function render() {
+  const viewKey = `${who}/${page}/${page === "Sesión" ? day : ""}`;
+  const openPanels =
+    viewKey === renderedView
+      ? Array.from(
+          $("app").querySelectorAll("details[data-panel][open]"),
+          (panel) => panel.id,
+        )
+      : [];
+  renderedView = viewKey;
   if (scaleRequest) cancelScaleReading();
   document.documentElement.dataset.profile = who;
   document.querySelector('meta[name="theme-color"]').content =
@@ -77,6 +87,10 @@ function render() {
     Coach: coach,
   };
   $("app").innerHTML = views[page]();
+  for (const id of openPanels) {
+    const panel = $(id);
+    if (panel) panel.open = true;
+  }
   tickRest();
 }
 function currentBlock() {
@@ -93,19 +107,6 @@ function workoutFocus(index) {
   return workout(index) === plans[who][index]
     ? sessionFocus[who][index]
     : `${name}. ${who === "Yuran" && index === 3 ? "Conservá tres a cuatro repeticiones en reserva." : `${ids.length} ejercicios.`}`;
-}
-function waistTrend() {
-  const history = person()
-    .measure.filter((item) => item.waist > 0)
-    .slice()
-    .sort((a, b) => a.date.localeCompare(b.date));
-  const latest = history.at(-1);
-  if (!latest) return "Registrá tu cintura para ver la tendencia.";
-  const previous = history.findLast((item) => item.date < latest.date);
-  const delta = previous
-    ? Number((latest.waist - previous.waist).toFixed(2))
-    : null;
-  return `Cintura ${latest.waist} cm${delta === null ? "" : ` · ${delta > 0 ? "+" : ""}${delta} cm desde la medición anterior`}`;
 }
 function home() {
   const date = today();
@@ -170,7 +171,6 @@ function home() {
       })
       .join("")}</div>
     <progress aria-label="Sesiones de esta semana" max="4" value="${done.size}"></progress>
-    <p>${waistTrend()}</p>
     ${weightDue(person().measure) ? button("Toca pesarte", "go('Progreso')") : ""}
     <div class="line"><span class="muted">Último peso ${latest ? `<strong>${latest.weight} kg</strong>` : "—"}</span>${button("Ver progreso", "go('Progreso')")}</div></section>
     <section class="card today-food"><h2>${meals.length ? "Comidas de hoy" : "Fin de semana"}</h2>
@@ -205,17 +205,19 @@ function training() {
     );
   const block = currentBlock();
   return `<h1>Tu entrenamiento</h1><p class="muted">Cuatro sesiones por semana · ${loggedSets} series registradas esta semana</p>
-    <p>${who === "Yuran" ? "Tres series en el ejercicio principal de torso de lunes, martes y jueves. Dos en los accesorios y el sábado. Si reportás fatiga alta, bajá a dos." : "Empezá con dos series por ejercicio. La app sugiere tres después de ocho sesiones completas y con una evaluación favorable reciente."}</p>
-    <section class="card"><h2>Bloque ${block.index + 1}</h2><p>${block.within}/${BLOCK_SESSIONS} sesiones completas. La rutina cambia al completar el bloque, aproximadamente seis semanas si entrenás cuatro días por semana.</p>
-    <progress aria-label="Avance del bloque" max="${BLOCK_SESSIONS}" value="${block.within}"></progress></section>
     <div class="schedule">${calendar
       .map((name, index) => {
         const slot = sessionDays.indexOf(index);
         return `<div class="card" ${weekday === index ? 'aria-current="date"' : ""}><small>${name}${weekday === index ? " · Hoy" : ""}</small>
         <h2>${slot < 0 ? "Descanso" : workout(slot)[0]}</h2>
-        ${slot < 0 ? "" : `<p>${done.has(slot) ? "Registrada esta semana" : `${workout(slot)[1].length} ejercicios`}</p><p class="muted">${workoutFocus(slot)}</p>${button("Abrir sesión", `openDay(${slot})`, true)}`}</div>`;
+        ${slot < 0 ? "" : `<p>${done.has(slot) ? "Registrada esta semana" : `${workout(slot)[1].length} ejercicios`}</p>${button("Abrir sesión", `openDay(${slot})`, true)}`}</div>`;
       })
-      .join("")}</div>${recovery()}`;
+      .join("")}</div>
+    <details id="training-plan" class="card" data-panel><summary>Plan y recuperación</summary>
+      <h2>Bloque ${block.index + 1}</h2><p>${block.within}/${BLOCK_SESSIONS} sesiones completas.</p>
+      <progress aria-label="Avance del bloque" max="${BLOCK_SESSIONS}" value="${block.within}"></progress>
+      ${recovery()}
+    </details>`;
 }
 function openDay(index) {
   day = index;
@@ -306,13 +308,12 @@ function guidedSession(ids) {
     const kg = draft?.kg ?? previousSet?.kg ?? last?.kg ?? (timed ? 0 : null);
     const reserve = draft?.rir ?? previousSet?.rir;
     return `<div class="card guided"><h2>Siguiente serie</h2>
-      <p><strong>${E[id][0]}</strong> · Serie ${index + 1} de ${count}</p>
-      <p>Objetivo ${target.min}–${target.max} ${target.unit}${id === "sideplank" ? " por lado" : ""}.</p>
+      <div class="line exercise-title"><p><strong>${E[id][0]}</strong><br><span class="muted">Serie ${index + 1} de ${count} · ${target.min}–${target.max} ${target.unit}${id === "sideplank" ? " por lado" : ""}</span></p>${button("Técnica", `tech('${id}')`)}</div>
       <form id="guided-form" data-guided-exercise="${id}" data-guided-series="${index}" onsubmit="saveGuided(event, '${id}', ${index})">
-        <div class="grid">
-          <label>Carga total (lb)<input name="load" type="number" min="0" step="any" inputmode="decimal" value="${kg === null ? "" : lb(kg)}" required></label>
+        <div class="grid guided-fields">
+          <label>Carga (lb)<input name="load" type="number" min="0" step="any" inputmode="decimal" value="${kg === null ? "" : lb(kg)}" required></label>
           <label>${timed ? "Segundos hechos" : "Repeticiones hechas"}<input name="amount" type="number" min="1" max="1000" inputmode="numeric" value="${draft?.reps ?? (timed ? "" : target.min)}" required></label>
-          <label>${timed ? "Reserva de esfuerzo" : "Repeticiones en reserva"}<select name="reserve" required><option value="">Elegí tu reserva</option>
+          <label>${timed ? "Reserva de esfuerzo" : "Reps en reserva"}<select name="reserve" required><option value="">Elegí tu reserva</option>
             ${Array.from({ length: 11 }, (_, value) => `<option value="${value}" ${reserve === value ? "selected" : ""}>${value}</option>`).join("")}
           </select></label>
         </div>
@@ -344,9 +345,10 @@ function session() {
   const [name, ids] = workout(day);
   const user = person();
   return `${button("Volver", "go('Entrenar')")}<h1>${name}</h1>
-    <p>${workoutFocus(day)}</p>
-    <p>Registrá la carga total en lb. Para mancuernas, sumá ambas. Si el ejercicio usa solo tu peso o una banda, indicá 0 lb. Reserva significa cuántas repeticiones más podrías hacer.</p>
     ${guidedSession(ids)}
+    <details id="manual-session" class="card" data-panel><summary>Ver ejercicios y editar series</summary>
+    <p>${workoutFocus(day)}</p>
+    <p class="muted">Sumá ambas mancuernas. Usá 0 lb si entrenás sin pesas. La reserva son las reps que te quedaban.</p>
     ${ids
       .map((planned) => {
         const id = plannedExercise(planned);
@@ -367,7 +369,7 @@ function session() {
           target,
           count,
         });
-        return `<section class="card"><div class="line"><h2>${E[id][0]}</h2>${button("Técnica", `tech('${id}')`)}</div>
+        return `<section class="card"><div class="line exercise-title"><h2>${E[id][0]}</h2>${button("Técnica", `tech('${id}')`)}</div>
         ${
           option
             ? `<label>${option.label}<select onchange="chooseExercise('${planned}', this.value)">
@@ -402,7 +404,7 @@ function session() {
       </section>`;
       })
       .join("")}
-    ${button("Guardar sesión", "finish()", true)} ${button("Guardar sesión parcial", "finish(true)")}`;
+    ${button("Guardar sesión", "finish()", true)} ${button("Guardar sesión parcial", "finish(true)")}</details>`;
 }
 function readDraft(id, index) {
   return person().draft[`${day}-${id}`]?.[index];
@@ -555,7 +557,7 @@ function food() {
   const week = monday(menuDate);
   const training = sessionDays.includes(dayNumber(menuDate) - week);
   const dateLabel = mealDateLabel.format(new Date(menuDate + "T00:00:00Z"));
-  return `<h1>Alimentación</h1><p>Calendario de ${displayName()}. Elegí una fecha. Cada semana se repiten el mismo desayuno, almuerzo y cena de lunes a viernes.</p>
+  return `<h1>Comidas</h1>
     <section class="card" aria-label="Calendario de comidas">
       <div class="line">${button("Anterior", "changeMeal(-1)")}${button("Hoy", "selectMealDate(today())")}${button("Siguiente", "changeMeal(1)")}</div>
       <label>Fecha del menú<input type="date" value="${menuDate}" onchange="selectMealDate(this.value)"></label>
@@ -570,10 +572,6 @@ function food() {
           ? `<p>Menú del ${isoDay(week)} al ${isoDay(week + 4)}</p><strong>${nutrientText(active.totals)}</strong>`
           : `<p>Fin de semana libre. La preparación cubre de lunes a viernes.</p>${button("Ver el menú del lunes", `selectMealDate('${isoDay(week + 7)}')`)}`
       }
-    </section>
-    <section class="card"><h2>Suplementos del día</h2>
-      <p><strong>Creatina monohidratada</strong> · Si ya decidiste tomarla, va a diario, también en descanso. Podés tomarla con agua junto al almuerzo. Si tenés una cirugía programada o tomás medicación, consultá primero con tu equipo clínico.</p>
-      <p><strong>Batido de proteína</strong> · ${training ? "Día de entreno. Si te falta proteína, podés tomarlo después de entrenar." : "Día de descanso. Si te falta proteína, podés acompañar una de tus comidas con el batido."} Mezclalo con agua y usá la porción de la etiqueta.</p>
     </section>
     ${(active?.meals ?? [])
       .map(
@@ -596,17 +594,21 @@ function food() {
         )}</ul><p>Separá cinco porciones de cada perfil con las cantidades individuales de arriba. Prepará o cortá los ingredientes frescos al servir.</p></details></section>`,
       )
       .join("")}
-    <p class="muted">Los totales corresponden a las comidas. Los frescos y batidos opcionales quedan fuera de los cálculos. <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener">Composición de alimentos del USDA</a> · <a href="https://github.com/Yuran-Reyes/gym-control/blob/main/assets/food/README.md" target="_blank" rel="noopener">Créditos de las fotos</a>.</p>
-    <section class="card"><h2>Preparación del domingo</h2><p>Prepará tres recetas, con cinco porciones de cada perfil por receta. Porcioná los ingredientes cocidos y etiquetá los recipientes. Refrigerá dentro de dos horas a 4 °C o menos. Congelá desde el domingo las porciones que superarían 3–4 días refrigeradas. Descongelá en refrigeradora y recalentá sobras a 74 °C.</p>
-    <a href="https://ask.fsis.usda.gov/article/How-do-I-handle-leftovers-safely" target="_blank" rel="noopener">Guía del USDA</a></section>
-    <section class="card"><h2>Compras para dos</h2><p>Compras de lunes a viernes · próxima compra ${next}. Agregá los ingredientes de los frescos que querás preparar. Los gramos corresponden a la porción comestible en el estado indicado. Para comprar carnes crudas o granos secos, ajustá por el rendimiento de tu preparación.</p>
+    <details id="food-supplements" class="card" data-panel><summary>Suplementos del día</summary>
+      <p><strong>Creatina monohidratada</strong> · Si ya decidiste tomarla, va a diario, también en descanso. Podés tomarla con agua junto al almuerzo. Si tenés una cirugía programada o tomás medicación, consultá primero con tu equipo clínico.</p>
+      <p><strong>Batido de proteína</strong> · ${training ? "Día de entreno. Si te falta proteína, podés tomarlo después de entrenar." : "Día de descanso. Si te falta proteína, podés acompañar una de tus comidas con el batido."} Mezclalo con agua y usá la porción de la etiqueta.</p>
+    </details>
+    <details id="food-sources" class="card" data-panel><summary>Fuentes del menú</summary><p class="muted">Los totales corresponden a las comidas. Los frescos y batidos son opcionales. <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener">Composición de alimentos del USDA</a> · <a href="https://github.com/Yuran-Reyes/gym-control/blob/main/assets/food/README.md" target="_blank" rel="noopener">Créditos de las fotos</a>.</p></details>
+    <details id="food-prep" class="card" data-panel><summary>Preparación del domingo</summary><p>Prepará tres recetas, con cinco porciones de cada perfil por receta. Porcioná los ingredientes cocidos y etiquetá los recipientes. Refrigerá dentro de dos horas a 4 °C o menos. Congelá desde el domingo las porciones que superarían 3–4 días refrigeradas. Descongelá en refrigeradora y recalentá sobras a 74 °C.</p>
+    <a href="https://ask.fsis.usda.gov/article/How-do-I-handle-leftovers-safely" target="_blank" rel="noopener">Guía del USDA</a></details>
+    <details id="food-shopping" class="card" data-panel><summary>Compras para dos</summary><p>Compras de lunes a viernes · próxima compra ${next}. Agregá los ingredientes de los frescos que querás preparar. Los gramos corresponden a la porción comestible en el estado indicado. Para comprar carnes crudas o granos secos, ajustá por el rendimiento de tu preparación.</p>
     ${shoppingList(state.shopStart, state.menuStart)
       .map(
         (item) =>
           `<label class="check"><input type="checkbox" ${state.shop[item.key] ? "checked" : ""} onchange="checkShopping('${item.key}',this.checked)">${item.label} · ${item.grams.toLocaleString("es-CR")} g</label>`,
       )
       .join("")}
-    ${button("Iniciar nueva quincena", "newShopping()")}</section>${supplements()}`;
+    ${button("Iniciar nueva quincena", "newShopping()")}</details>`;
 }
 function changeMeal(step) {
   selectMealDate(isoDay(dayNumber(menuDate) + step));
@@ -920,7 +922,7 @@ function weightCard(user) {
 }
 function measurementHistory(entries) {
   if (!entries.length) return "<p>Aún no hay mediciones.</p>";
-  return entries
+  const rows = entries
     .slice()
     .reverse()
     .sort((a, b) => b.date.localeCompare(a.date))
@@ -932,65 +934,40 @@ function measurementHistory(entries) {
           .join(
             " · ",
           )}${item.source === "yoda1" ? " · Bluetooth" : item.source === "cord" ? " · Aproximada con cordón" : ""}</p>`,
-    )
-    .join("");
+    );
+  const older = rows.slice(3);
+  return (
+    rows.slice(0, 3).join("") +
+    (older.length
+      ? `<details id="older-measurements" data-panel><summary>Ver mediciones anteriores (${older.length})</summary>${older.join("")}</details>`
+      : "")
+  );
 }
-function measureWithoutTape() {
-  return `<details class="card"><summary>Medirte sin cinta</summary>
-    <p>Usá un cordón fino que no se estire y una tarjeta de tamaño bancario estándar. Rodeá la zona con el cordón sin apretarlo. Para la cintura, mantenelo horizontal a mitad entre la última costilla y la cadera y marcá donde se junta al soltar el aire normalmente.</p>
-    <p>Estirá el cordón sobre una mesa. Contá cuántas veces cabe el <strong>lado corto</strong> de la tarjeta entre tus marcas. Ajustá la regla de pantalla al lado corto de esa misma tarjeta para medir el sobrante.</p>
-    <label>Ancho de la regla en pantalla<input type="range" min="115" max="310" value="204" oninput="$('card-ruler').style.width = this.value + 'px'"></label>
-    <div id="card-ruler" aria-label="Regla ajustable de cero a 5,4 centímetros"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5,4 cm</span></div>
-    <form onsubmit="saveCordMeasurement(event)">
-      <div class="grid">
-        <div><label for="cord-zone">Zona</label><select id="cord-zone" name="zone">${measures
-          .slice(1)
-          .map(([key, label]) => `<option value="${key}">${label}</option>`)
-          .join("")}</select></div>
-        <label>Lados cortos completos<input name="units" type="number" min="0" max="64" value="0" required inputmode="numeric"></label>
-        <label>Sobrante (cm)<input name="remainder" type="number" min="0" max="5.3" step=".1" value="0" required inputmode="decimal"></label>
-      </div>
-      <p class="muted">La medida es aproximada. Repetí con el mismo cordón y la misma referencia.</p>
-      <button type="submit" class="primary">Guardar medida aproximada</button>
-    </form>
-  </details>`;
-}
-function saveCordMeasurement(event) {
-  event.preventDefault();
-  const data = new FormData(event.target);
-  const zone = data.get("zone");
-  if (!measures.slice(1).some(([key]) => key === zone)) return;
-  const cm =
-    Math.round(
-      (Number(data.get("units")) * 5.398 + Number(data.get("remainder"))) * 10,
-    ) / 10;
-  if (cm < 1 || cm > 350) return notice("Revisá la longitud antes de guardar.");
-  const history = person().measure;
-  history.push({
-    id: crypto.randomUUID(),
-    date: today(),
-    [zone]: cm,
-    source: "cord",
-  });
-  if (!save()) {
-    history.pop();
-    return;
-  }
-  notice("Medida aproximada guardada.");
-  render();
+function waistTrend() {
+  const history = person()
+    .measure.filter((item) => item.waist > 0)
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const latest = history.at(-1);
+  if (!latest) return "Registrá tu cintura para ver la tendencia.";
+  const previous = history.findLast((item) => item.date < latest.date);
+  const delta = previous
+    ? Number((latest.waist - previous.waist).toFixed(2))
+    : null;
+  return `Cintura ${latest.waist} cm${delta === null ? "" : ` · ${delta > 0 ? "+" : ""}${delta} cm desde la medición anterior`}`;
 }
 function progress() {
   const user = person();
-  return `<h1>Progreso</h1>${weightCard(user)}${workoutRecap(user)}<div id="progress-summary">${recentProgress(user)}</div><section class="card"><h2>Nueva medición</h2>
+  return `<h1>Progreso</h1>${weightCard(user)}${workoutRecap(user)}<details id="progress-details" class="card" data-panel><summary>Tendencias de 4 semanas</summary><p>${waistTrend()}</p><div id="progress-summary">${recentProgress(user)}</div></details>
+    <details id="manual-measurement" class="card" data-panel><summary>Registrar medida manual</summary>
     <form id="measurement-form" onsubmit="measure(event)"><div class="grid">${measureFields(measures.slice(0, 2))}</div>
     <details><summary>Otras medidas opcionales</summary>
       <p class="muted">Usá una cinta métrica flexible de costura. Para el brazo, medí el mismo lado a mitad entre hombro y codo, con el brazo relajado y la cinta sin apretar.</p>
       <div class="grid">${measureFields(measures.slice(2))}</div>
     </details>
-    <button class="primary">Guardar medición</button></form></section>
-    ${measureWithoutTape()}
+    <button class="primary">Guardar medición</button></form></details>
     <section class="card"><h2>Historial de mediciones</h2><div id="measurement-history">${measurementHistory(user.measure)}</div></section>
-    <section class="card"><h2>Sesiones · ${user.logs.length}</h2>${
+    <details id="session-history" class="card" data-panel><summary>Sesiones · ${user.logs.length}</summary>${
       orderedLogs()
         .map(
           (
@@ -1007,7 +984,7 @@ function progress() {
       </details>`,
         )
         .join("") || "<p>Aún no hay sesiones.</p>"
-    }</section>
+    }</details>
     ${
       user.legacyWorkouts?.length || user.legacyWeights?.length
         ? `<section class="card"><h2>Registros de versiones anteriores</h2>
@@ -1043,22 +1020,23 @@ function supplements() {
     <a href="https://ods.od.nih.gov/factsheets/ExerciseAndAthleticPerformance-HealthProfessional/" target="_blank" rel="noopener">Referencia del NIH</a></section>`;
 }
 function coach() {
-  return `<h1>Coach</h1><div class="card"><h2>Actualización de DUO</h2>
-    ${button("Buscar y actualizar", "checkAppUpdateManually()")}<p id="update-check-status" role="status" class="muted"></p></div><section class="card"><h2>Evaluación de recuperación</h2><p>${person().review ? esc(person().review.message) : "Completá la evaluación antes de probar incrementos."}</p>
+  return `<h1>Coach</h1><section class="card"><h2>Evaluación de recuperación</h2><p>${person().review ? esc(person().review.message) : "Completá la evaluación antes de probar incrementos."}</p>
     <form onsubmit="reviewSave(event)">
       <label>¿Cómo está tu recuperación?<select name="fatigue" required><option value="">Elegí una opción</option><option value="low">Normal</option><option value="high">Fatiga alta</option></select></label>
       <label>¿Tuviste dolor o inestabilidad?<select name="pain" required><option value="">Elegí una opción</option><option value="yes">Sí</option><option value="no">No</option></select></label>
       <label>¿Completaste las series con buena técnica y reserva?<select name="ready" required><option value="">Elegí una opción</option><option value="yes">Sí</option><option value="no">No</option></select></label>
       <button class="primary">Guardar evaluación</button>
     </form></section>
-    <section class="card"><h2>Calculadora de discos</h2><p>Banca Athletic Works MTDP-1007P-1, set Life Sport de 100 lb, barras, mancuernas, bandas y cuerda.</p><p>4 × 10 lb · 6 × 5 lb · 6 × 2,5 lb. Configuración simétrica para una barra.</p>
+    <details id="coach-plates" class="card" data-panel><summary>Calculadora de discos</summary><p>Banca Athletic Works MTDP-1007P-1, set Life Sport de 100 lb, barras, mancuernas, bandas y cuerda.</p><p>4 × 10 lb · 6 × 5 lb · 6 × 2,5 lb. Configuración simétrica para una barra.</p>
       <form onsubmit="calcPlates(event)"><label>Peso de la barra (lb)<input name="bar" required type="number" min="0" step="any"></label>
       <label>Peso total buscado (lb)<input name="total" required type="number" min="0" step="any"></label><button>Calcular discos</button></form>
-      <p id="plates" aria-live="polite"></p></section>
+      <p id="plates" aria-live="polite"></p></details>
     ${syncPanel()}
-    <section class="card"><h2>Respaldo local</h2><p>El respaldo incluye los dos perfiles, las compras y el archivo de versiones anteriores. Guardalo en un lugar privado.</p>
-    ${button("Exportar respaldo", "backup()")}<label>Restaurar respaldo<input type="file" accept="application/json,.json" onchange="restore(this)"></label></section>
-    ${recovery()}${supplements()}`;
+    <details id="coach-backup" class="card" data-panel><summary>Respaldo local</summary><p>El respaldo incluye los dos perfiles, las compras y el archivo de versiones anteriores. Guardalo en un lugar privado.</p>
+    ${button("Exportar respaldo", "backup()")}<label>Restaurar respaldo<input type="file" accept="application/json,.json" onchange="restore(this)"></label></details>
+    <div class="card"><h2>Actualización de DUO</h2>
+    ${button("Buscar y actualizar", "checkAppUpdateManually()")}<p id="update-check-status" role="status" class="muted"></p></div>
+    <details id="coach-guidance" class="card" data-panel><summary>Recuperación y suplementos</summary>${recovery()}${supplements()}</details>`;
 }
 function calcPlates(event) {
   event.preventDefault();
