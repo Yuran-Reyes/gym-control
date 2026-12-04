@@ -615,3 +615,16 @@ input, textarea, [contenteditable="true"] {
     grid-column: 1 / -1;
   }
 }
+
+.meal-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin: 12px 0 16px;
+}
+.meal-week button {
+  padding: 4px 0;
+}
+.meal-week button[aria-pressed="true"] small {
+  color: inherit;
+}

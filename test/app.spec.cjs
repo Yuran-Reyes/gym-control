@@ -177,6 +177,13 @@ test("nutrition, shopping reset, review, plates and export/restore", async ({
   await expect(page.getByLabel("Fecha del menú")).toHaveValue("2026-12-03");
   await page.getByRole("button", { name: "Anterior" }).click();
   await expect(page.getByLabel("Fecha del menú")).toHaveValue("2026-12-02");
+  await expect(page.getByLabel("Fecha del menú")).toHaveAttribute(
+    "type",
+    "date",
+  );
+  await expect(
+    page.getByText("Menú de la semana del 30 de noviembre al 4 de diciembre"),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Avena con banano y huevos" }),
   ).toBeVisible();
@@ -185,12 +192,14 @@ test("nutrition, shopping reset, review, plates and export/restore", async ({
   await openPanel(page, "food-supplements");
   await expect(page.getByText(/Día de descanso/)).toBeVisible();
   await closeUtility(page);
-  await openPanel(page, "food-jump");
-  await page.getByLabel("Elegir otra fecha").fill("2027-01-01");
+  await page.getByLabel("Fecha del menú").fill("2027-01-01");
   await expect(
     page.getByRole("heading", { name: "Avena con banano y huevos" }),
   ).toBeVisible();
-  await page.getByLabel("Fecha del menú").selectOption("2026-12-31");
+  await page.getByRole("button", { name: "Jueves 2026-12-31" }).click();
+  await expect(
+    page.getByText("Menú de la semana del 28 de diciembre al 1 de enero"),
+  ).toBeVisible();
   await openUtility(page);
   await openPanel(page, "food-supplements");
   await expect(page.getByText(/Día de entreno/)).toBeVisible();
@@ -200,8 +209,7 @@ test("nutrition, shopping reset, review, plates and export/restore", async ({
   await expect(
     page.getByText("Preparar 10 porciones para los dos"),
   ).toHaveCount(3);
-  await openPanel(page, "food-jump");
-  await page.getByLabel("Elegir otra fecha").fill("2027-01-02");
+  await page.getByLabel("Fecha del menú").fill("2027-01-02");
   await expect(page.getByText(/Fin de semana libre/)).toBeVisible();
   await expect(
     page.getByText("Preparar 10 porciones para los dos"),
@@ -604,7 +612,7 @@ test("existing service worker upgrades while the app stays open and keeps local 
     page.getByRole("button", { name: "Actualizar DUO" }),
   ).toBeHidden();
   const keys = await page.evaluate(() => caches.keys());
-  expect(keys).toContain("gym-duo-v23-gestos");
+  expect(keys).toContain("gym-duo-v24-calendario");
   expect(keys).toContain("unrelated-cache");
   expect(keys).not.toContain("gym-duo-test-legacy");
 });
