@@ -48,6 +48,73 @@ function weeklySessions(logs, date) {
       .map((log) => log.day),
   );
 }
+const sessionDays = [0, 1, 3, 5];
+function scheduledDays(date, move) {
+  if (
+    move?.week !== monday(date) ||
+    !Number.isInteger(move.slot) ||
+    move.slot < 0 ||
+    move.slot >= sessionDays.length ||
+    !Number.isInteger(move.to) ||
+    move.to < 0 ||
+    move.to > 6 ||
+    sessionDays.includes(move.to)
+  )
+    return sessionDays;
+  return sessionDays.map((day, slot) => (slot === move.slot ? move.to : day));
+}
+function suggestWeekMove(profile, user, date) {
+  const week = monday(date);
+  const today = dayNumber(date);
+  const now = today - week;
+  if (
+    scheduledDays(date, user.weekMove) !== sessionDays ||
+    user.review?.fatigue === "high"
+  )
+    return null;
+  const done = weeklySessions(user.logs, date);
+  const actual = user.logs.filter((log) => validDate(log.date));
+  const legSlot = (slot) => slot === 0 || slot === 2;
+  const occupied = new Set(actual.map((log) => dayNumber(log.date) - week));
+  const legDays = new Set(
+    actual
+      .filter((log) => legSlot(log.day))
+      .map((log) => dayNumber(log.date) - week),
+  );
+  for (const [slot, day] of sessionDays.entries()) {
+    if (day < now || done.has(slot)) continue;
+    occupied.add(day);
+    if (legSlot(slot)) legDays.add(day);
+  }
+  occupied.add(7);
+  legDays.add(7);
+  for (const [slot, original] of sessionDays.entries()) {
+    if (
+      original >= now ||
+      week + original < dayNumber(user.start) ||
+      done.has(slot) ||
+      (profile === "Yuran" && slot === 3)
+    )
+      continue;
+    for (let to = now; to <= 6; to++) {
+      if (sessionDays.includes(to) || occupied.has(to)) continue;
+      const threeInARow = [to - 2, to - 1, to].some((start) =>
+        [start, start + 1, start + 2].every(
+          (day) => day === to || occupied.has(day),
+        ),
+      );
+      if (
+        threeInARow ||
+        (profile === "Ali" &&
+          legSlot(slot) &&
+          (legDays.has(to - 1) || legDays.has(to + 1)))
+      )
+        continue;
+      return { week, slot, to };
+    }
+  }
+  return null;
+}
 function validSet(set) {
   return (
     !!set &&
@@ -462,6 +529,8 @@ if (typeof module !== "undefined")
     isoLocal,
     monday,
     weeklySessions,
+    scheduledDays,
+    suggestWeekMove,
     trainingBlock,
     guidedReps,
     fourWeekSummary,

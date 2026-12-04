@@ -4,6 +4,8 @@ const { readFileSync, existsSync } = require("node:fs");
 const { runInNewContext } = require("node:vm");
 const {
   weeklySessions,
+  scheduledDays,
+  suggestWeekMove,
   trainingBlock,
   guidedReps,
   fourWeekSummary,
@@ -324,5 +326,56 @@ test("session comparisons require the same exercise, load, and regular or light 
   assert.deepEqual(
     sessionComparison(make("2026-12-03", 0, 25, 10), logs, "Yuran"),
     [],
+  );
+});
+
+test("a missed Tuesday can move to Wednesday only for its own week", () => {
+  const user = { start: "2026-11-30", logs: [{ date: "2026-11-30", day: 0 }] };
+  const move = suggestWeekMove("Yuran", user, "2026-12-02");
+  assert.equal(move.slot, 1);
+  assert.equal(move.to, 2);
+  assert.deepEqual(scheduledDays("2026-12-02", move), [0, 2, 3, 5]);
+  assert.deepEqual(scheduledDays("2026-12-07", move), [0, 1, 3, 5]);
+  assert.equal(
+    suggestWeekMove("Yuran", { ...user, weekMove: move }, "2026-12-03"),
+    null,
+  );
+  assert.equal(
+    suggestWeekMove(
+      "Yuran",
+      { ...user, review: { fatigue: "high" } },
+      "2026-12-02",
+    ),
+    null,
+  );
+});
+test("recovery rules protect adjacent leg days and the Saturday light session", () => {
+  const start = "2026-11-30";
+  assert.equal(
+    suggestWeekMove(
+      "Ali",
+      { start, logs: [{ date: "2026-12-01", day: 1 }] },
+      "2026-12-02",
+    ),
+    null,
+  );
+  assert.equal(
+    suggestWeekMove(
+      "Yuran",
+      {
+        start,
+        logs: [
+          { date: "2026-11-30", day: 0 },
+          { date: "2026-12-01", day: 1 },
+          { date: "2026-12-03", day: 2 },
+        ],
+      },
+      "2026-12-06",
+    ),
+    null,
+  );
+  assert.equal(
+    suggestWeekMove("Yuran", { start: "2026-12-02", logs: [] }, "2026-12-02"),
+    null,
   );
 });
