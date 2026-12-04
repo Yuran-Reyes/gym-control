@@ -943,10 +943,10 @@ function measureWithoutTape() {
     <div id="card-ruler" aria-label="Regla ajustable de cero a 5,4 centímetros"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5,4 cm</span></div>
     <form onsubmit="saveCordMeasurement(event)">
       <div class="grid">
-        <label>Zona<select name="zone">${measures
+        <div><label for="cord-zone">Zona</label><select id="cord-zone" name="zone">${measures
           .slice(1)
           .map(([key, label]) => `<option value="${key}">${label}</option>`)
-          .join("")}</select></label>
+          .join("")}</select></div>
         <label>Lados cortos completos<input name="units" type="number" min="0" max="64" value="0" required inputmode="numeric"></label>
         <label>Sobrante (cm)<input name="remainder" type="number" min="0" max="5.3" step=".1" value="0" required inputmode="decimal"></label>
       </div>
