@@ -1,4 +1,11 @@
-const classCategories = ["Spinning", "Zumba", "Boxeo con saco", "Otra"];
+const classCategories = [
+  "Spinning",
+  "Zumba",
+  "Boxeo con saco",
+  "Cardio",
+  "Yoga",
+  "Otra",
+];
 const youtubeClassId = /^[A-Za-z0-9_-]{11}$/;
 const featuredClasses = [
   {
@@ -18,6 +25,36 @@ const featuredClasses = [
     title: "Boxeo con saco para seguir en casa",
     category: "Boxeo con saco",
     credit: "15 min · FightCamp · Inglés",
+  },
+  {
+    id: "D3bQxOx8DAk",
+    title: "Spinning por ritmo para principiantes",
+    category: "Spinning",
+    credit: "32 min aprox. · Kaleigh Cohen Cycling · Inglés",
+  },
+  {
+    id: "RACYeRf3Nw8",
+    title: "Boxeo con saco por rondas",
+    category: "Boxeo con saco",
+    credit: "30 min aprox. · Nate Bower Fitness · Inglés",
+  },
+  {
+    id: "hC0gtxfi5iw",
+    title: "Cardio en casa sin saltos",
+    category: "Cardio",
+    credit: "30 min aprox. · Español",
+  },
+  {
+    id: "IQRNEq0D0rA",
+    title: "Cardio sentado en silla",
+    category: "Cardio",
+    credit: "30 min aprox. · Caroline Jordan · Inglés",
+  },
+  {
+    id: "AB3Y-4a3ZrU",
+    title: "Yoga para principiantes",
+    category: "Yoga",
+    credit: "30 min aprox. · Yoga With Adriene · Inglés",
   },
 ];
 

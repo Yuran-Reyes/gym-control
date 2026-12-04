@@ -599,14 +599,6 @@ input, textarea, [contenteditable="true"] {
   text-align: start;
   font-weight: 800;
 }
-.brand i {
-  display: inline-block;
-  width: 1em;
-  height: .75em;
-  margin-inline-end: .15em;
-  background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat;
-  border-block: 2px solid currentColor;
-}
 .schedule [aria-current="date"] {
   grid-column: span 2;
 }
