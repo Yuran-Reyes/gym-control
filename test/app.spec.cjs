@@ -679,6 +679,8 @@ test("completed training switches the program and preserves a draft from the pre
     );
   });
   await page.goto("./");
+  await nav(page, "Progreso");
+  await openPanel(page, "progress-details");
   await expect(
     page.getByText(/−1 cm|-1 cm desde la medición anterior/),
   ).toBeVisible();

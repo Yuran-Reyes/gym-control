@@ -943,9 +943,22 @@ function measurementHistory(entries) {
       : "")
   );
 }
+function waistTrend() {
+  const history = person()
+    .measure.filter((item) => item.waist > 0)
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const latest = history.at(-1);
+  if (!latest) return "Registrá tu cintura para ver la tendencia.";
+  const previous = history.findLast((item) => item.date < latest.date);
+  const delta = previous
+    ? Number((latest.waist - previous.waist).toFixed(2))
+    : null;
+  return `Cintura ${latest.waist} cm${delta === null ? "" : ` · ${delta > 0 ? "+" : ""}${delta} cm desde la medición anterior`}`;
+}
 function progress() {
   const user = person();
-  return `<h1>Progreso</h1>${weightCard(user)}${workoutRecap(user)}<details id="progress-details" class="card" data-panel><summary>Tendencias de 4 semanas</summary><div id="progress-summary">${recentProgress(user)}</div></details>
+  return `<h1>Progreso</h1>${weightCard(user)}${workoutRecap(user)}<details id="progress-details" class="card" data-panel><summary>Tendencias de 4 semanas</summary><p>${waistTrend()}</p><div id="progress-summary">${recentProgress(user)}</div></details>
     <details id="manual-measurement" class="card" data-panel><summary>Registrar medida manual</summary>
     <form id="measurement-form" onsubmit="measure(event)"><div class="grid">${measureFields(measures.slice(0, 2))}</div>
     <details><summary>Otras medidas opcionales</summary>
