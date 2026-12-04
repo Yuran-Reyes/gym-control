@@ -10,7 +10,7 @@
     <meta name="referrer" content="no-referrer" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-inline'; script-src-elem 'self'; script-src-attr 'unsafe-inline'; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline'; script-src-elem 'self'; script-src-attr 'unsafe-inline'; connect-src 'self' https://*.supabase.co; frame-src https://www.youtube-nocookie.com; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <link rel="manifest" href="./manifest.json" />
     <link rel="stylesheet" href="./style.css" />
@@ -39,6 +39,10 @@
       <div class="line"><h2>Menú</h2><button type="button" onclick="$('utility-menu').close()">Cerrar menú</button></div>
       <div id="utility-content"></div>
     </dialog>
+    <dialog id="class-player" aria-labelledby="class-player-title">
+      <div class="line"><h2 id="class-player-title"></h2><button type="button" onclick="$('class-player').close()">Cerrar video</button></div>
+      <div id="class-player-content"></div>
+    </dialog>
     <dialog id="modal" aria-label="Técnica del ejercicio"></dialog>
     <aside id="timer" aria-label="Temporizador de ejercicio y descanso" hidden>
       <div>
@@ -56,6 +60,7 @@
     <script src="./nutrition.js"></script>
     <script src="./app.js"></script>
     <script src="./sync.js"></script>
+    <script src="./classes.js"></script>
     <script src="./start.js"></script>
   </body>
 </html>

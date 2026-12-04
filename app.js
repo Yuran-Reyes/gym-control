@@ -78,13 +78,14 @@ function render() {
   $("nav").innerHTML = tabs
     .map(
       (name) =>
-        `<button ${page === name || (page === "Sesión" && name === "Entrenar") ? 'aria-current="page"' : ""} onclick="go('${name}')">${name}</button>`,
+        `<button ${page === name || (["Sesión", "Clases"].includes(page) && name === "Entrenar") ? 'aria-current="page"' : ""} onclick="go('${name}')">${name}</button>`,
     )
     .join("");
   const views = {
     Inicio: home,
     Entrenar: training,
     Sesión: session,
+    Clases: classLibrary,
     Comidas: food,
     Progreso: progress,
     Coach: coach,
@@ -209,7 +210,7 @@ function training() {
       0,
     );
   const block = currentBlock();
-  return `<h1>Tu entrenamiento</h1><p class="muted">Cuatro sesiones por semana · ${loggedSets} series registradas esta semana</p>
+  return `<div class="line training-heading"><h1>Tu entrenamiento</h1>${button("Clases extra", "go('Clases')")}</div><p class="muted">Cuatro sesiones por semana · ${loggedSets} series registradas esta semana</p>
     <div class="schedule">${[weekday, ...calendar.keys()]
       .filter((index, position) => position === 0 || index !== weekday)
       .map((index) => {
@@ -1378,7 +1379,9 @@ function setupGestures() {
         dy = touch.clientY - y;
       if (Math.abs(dx) >= 72 && Math.abs(dx) > Math.abs(dy) * 1.6) {
         if (formChanged || scaleRequest) return;
-        const position = tabs.indexOf(page === "Sesión" ? "Entrenar" : page);
+        const position = tabs.indexOf(
+          ["Sesión", "Clases"].includes(page) ? "Entrenar" : page,
+        );
         const next = tabs[position + (dx > 0 ? -1 : 1)];
         if (next) go(next);
       } else if (
@@ -1394,6 +1397,7 @@ function setupGestures() {
   );
 }
 function init() {
+  setupClassPlayer();
   $("brand-menu").onclick = showUtilityMenu;
   setupGestures();
   for (const user of Object.values(state.people)) {
@@ -1412,6 +1416,7 @@ function init() {
     stopSync();
     who = event.target.value;
     if ($("modal").open) closeTechnique();
+    if ($("class-player").open) $("class-player").close();
     save();
     go("Inicio");
     reconnectSync();
