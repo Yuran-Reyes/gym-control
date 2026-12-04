@@ -745,6 +745,7 @@ test("completed training switches the program and preserves a draft from the pre
   await expect(
     page.getByRole("heading", { name: "Bloque 2", exact: true }),
   ).toBeVisible();
+  await openPanel(page, "training-week");
   await expect(
     page.getByRole("heading", { name: "Press y tríceps", exact: true }),
   ).toBeVisible();
@@ -1087,6 +1088,7 @@ test("mobile gestures navigate, refresh and put Friday rest first", async ({
     await expect(
       page.getByRole("heading", { name: "Hola, Yurán" }),
     ).toBeVisible();
+    expect(await page.evaluate(() => window.duoSwipes)).toHaveLength(1);
     await swipe(185, 78, 0, 150);
     await expect(page.locator("#notice")).toContainText("Vista actualizada");
     await context.setOffline(true);
