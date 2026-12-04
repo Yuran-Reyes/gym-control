@@ -561,7 +561,7 @@ test("existing service worker upgrades while the app stays open and keeps local 
     page.getByRole("button", { name: "Actualizar DUO" }),
   ).toBeHidden();
   const keys = await page.evaluate(() => caches.keys());
-  expect(keys).toContain("gym-duo-v20-actualizacion");
+  expect(keys).toContain("gym-duo-v21-guiado");
   expect(keys).toContain("unrelated-cache");
   expect(keys).not.toContain("gym-duo-test-legacy");
 });
@@ -857,4 +857,50 @@ test("Android scale automatically saves and deduplicates weight and discards rea
   } finally {
     await context.close();
   }
+});
+
+test("guided timer records an exercise and keeps its rest separate", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-12-04T08:00:00") });
+  await page.goto("./");
+  await profile(page, "Ali");
+  await firstSession(page);
+  const guided = page.locator("#guided-form");
+  await guided.locator('[name="load"]').fill("20");
+  await guided.locator('[name="reserve"]').selectOption("3");
+  await guided.getByRole("button", { name: "Serie lista" }).click();
+  await expect(page.locator("#timerStatus")).toHaveText(
+    "Descanso entre series",
+  );
+  const plank = page.locator("section.card").filter({
+    has: page.getByRole("heading", { name: "Plancha", exact: true }),
+  });
+  await plank.getByRole("button", { name: "Cronometrar ejercicio" }).click();
+  await expect(page.locator("#timerStatus")).toHaveText("Plancha");
+  await page.clock.fastForward(20000);
+  await expect(page.locator("#timerStatus")).toHaveText(
+    "Tiempo de ejercicio terminado",
+  );
+  await page.getByRole("button", { name: "Usar tiempo" }).click();
+  await expect(plank.getByRole("spinbutton").nth(1)).toHaveValue("20");
+  await expect(page.locator("#timer")).toBeHidden();
+});
+
+test("cord measurement saves a labelled estimate and update control is available", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await nav(page, "Progreso");
+  await page.getByText("Medirte sin cinta").click();
+  await page.getByLabel("Lados cortos completos").fill("15");
+  await page.getByLabel("Sobrante (cm)").fill("2");
+  await page.getByRole("button", { name: "Guardar medida aproximada" }).click();
+  await expect(page.locator("#measurement-history")).toContainText(
+    "Cintura (cm) 83 · Aproximada con cordón",
+  );
+  await nav(page, "Coach");
+  await expect(
+    page.getByRole("button", { name: "Buscar y actualizar" }),
+  ).toBeVisible();
 });
