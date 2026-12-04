@@ -6,9 +6,15 @@ const nav = (page, name) =>
     .click();
 const profile = (page, name) =>
   page.getByLabel("Perfil", { exact: true }).selectOption(name);
+const openPanel = async (page, id) => {
+  const panel = page.locator(`#${id}`);
+  if ((await panel.getAttribute("open")) === null)
+    await panel.locator(":scope > summary").click();
+};
 const firstSession = async (page) => {
   await nav(page, "Entrenar");
   await page.getByRole("button", { name: "Abrir sesión" }).first().click();
+  await openPanel(page, "manual-session");
 };
 test("mobile navigation, schedule, separate drafts, full workout and timer controls", async ({
   page,
@@ -41,12 +47,14 @@ test("mobile navigation, schedule, separate drafts, full workout and timer contr
   );
   for (const index of [1, 2, 3]) {
     await page.getByRole("button", { name: "Abrir sesión" }).nth(index).click();
+    await openPanel(page, "manual-session");
     await expect(
       page.getByRole("button", { name: "Técnica" }).first(),
     ).toBeVisible();
     await page.getByRole("button", { name: "Volver" }).click();
   }
   await page.getByRole("button", { name: "Abrir sesión" }).first().click();
+  await openPanel(page, "manual-session");
   await page
     .getByRole("button", { name: "Guardar sesión", exact: true })
     .click();
@@ -81,18 +89,19 @@ test("mobile navigation, schedule, separate drafts, full workout and timer contr
   await expect(page.locator("[data-series] input").first()).toHaveValue("25");
   await nav(page, "Inicio");
   await page.getByRole("button", { name: "Retomar sesión" }).click();
+  await openPanel(page, "manual-session");
   await expect(page.locator("[data-series] input").first()).toHaveValue("25");
   await page
     .getByRole("button", { name: "Guardar sesión", exact: true })
     .click();
-  await expect(
-    page.getByRole("heading", { name: "Sesiones · 1" }),
-  ).toBeVisible();
+  await expect(page.getByText("Sesiones · 1", { exact: true })).toBeVisible();
+  await openPanel(page, "session-history");
   await page.locator("summary").filter({ hasText: "Día 1" }).click();
   await expect(page.getByText(/25 lb × 12 reps/).first()).toBeVisible();
   await nav(page, "Inicio");
   await expect(page.getByText("1/4")).toBeVisible();
   await page.getByRole("button", { name: "Ver progreso" }).click();
+  await openPanel(page, "manual-measurement");
   await page.getByLabel("Peso (kg)").fill("76");
   await page.getByText("Otras medidas opcionales").click();
   await page.getByLabel("Brazo (cm)").fill("35");
@@ -112,6 +121,7 @@ test("mobile navigation, schedule, separate drafts, full workout and timer contr
     .click();
   await expect(page.locator("#timer")).toBeVisible();
   await page.getByRole("button", { name: "Guardar sesión parcial" }).click();
+  await openPanel(page, "session-history");
   await expect(page.getByText(/Día 1 · Parcial/)).toBeVisible();
   await expect(page.getByText(/76.*35/)).toHaveCount(0);
   for (const width of [320, 390, 768, 1280]) {
@@ -158,12 +168,14 @@ test("nutrition, shopping reset, review, plates and export/restore", async ({
     page.getByRole("heading", { name: "Avena con banano y huevos" }),
   ).toBeVisible();
   await expect(page.getByText(/Bebida para los dos/)).toHaveCount(2);
+  await openPanel(page, "food-supplements");
   await expect(page.getByText(/Día de descanso/)).toBeVisible();
   await page.getByLabel("Fecha del menú").fill("2027-01-01");
   await expect(
     page.getByRole("heading", { name: "Avena con banano y huevos" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Jueves 2026-12-31" }).click();
+  await openPanel(page, "food-supplements");
   await expect(page.getByText(/Día de entreno/)).toBeVisible();
   await page.getByText("Ingredientes y preparación").first().click();
   await expect(page.getByText(/Cociná la avena/).first()).toBeVisible();
@@ -181,6 +193,7 @@ test("nutrition, shopping reset, review, plates and export/restore", async ({
     page.getByRole("heading", { name: "Gallo pinto con huevos" }),
   ).toBeVisible();
   await verifyPhotos();
+  await openPanel(page, "food-shopping");
   const checkbox = page.getByRole("checkbox").first();
   await checkbox.check();
   await page.reload();
@@ -197,6 +210,7 @@ test("nutrition, shopping reset, review, plates and export/restore", async ({
   await expect(
     page.getByRole("heading", { name: "Avena con banano y yogur" }),
   ).toBeVisible();
+  await openPanel(page, "food-shopping");
   await expect(checkbox).toBeChecked();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Iniciar nueva quincena" }).click();
@@ -209,10 +223,12 @@ test("nutrition, shopping reset, review, plates and export/restore", async ({
   await expect(
     page.getByText("Suspendé los movimientos dolorosos y consultá."),
   ).toBeVisible();
+  await openPanel(page, "coach-plates");
   await page.getByLabel("Peso de la barra (lb)").fill("15");
   await page.getByLabel("Peso total buscado (lb)").fill("38");
   await page.getByRole("button", { name: "Calcular discos" }).click();
   await expect(page.locator("#plates")).toContainText("35 lb totales");
+  await openPanel(page, "coach-backup");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Exportar respaldo" }).click(),
@@ -265,6 +281,7 @@ test("video playback for every active exercise, offline reload and service worke
     for (let day = 0; day < 4; day++) {
       await nav(page, "Entrenar");
       await page.getByRole("button", { name: "Abrir sesión" }).nth(day).click();
+      await openPanel(page, "manual-session");
       for (const exercise of await page.locator("section.card").all()) {
         const title = await exercise.getByRole("heading").textContent();
         if (played.has(title)) continue;
@@ -292,6 +309,7 @@ test("video playback for every active exercise, offline reload and service worke
   ]) {
     await nav(page, "Entrenar");
     await page.getByRole("button", { name: "Abrir sesión" }).nth(day).click();
+    await openPanel(page, "manual-session");
     await page.getByLabel(label).selectOption(choice);
     await page
       .locator("section.card")
@@ -324,6 +342,7 @@ test("video playback for every active exercise, offline reload and service worke
   for (const [index, value] of ["5", "12", "3"].entries())
     await roller.nth(index).fill(value);
   await page.getByRole("button", { name: "Guardar sesión parcial" }).click();
+  await openPanel(page, "session-history");
   await page.getByText(/Día 1 · Parcial/).click();
   await expect(
     page.getByText("Extensión de piernas con rodillo", { exact: true }),
@@ -487,6 +506,7 @@ test("browser sync merges both devices and survives an offline write using simul
       [b, "67"],
     ]) {
       await nav(p, "Progreso");
+      await openPanel(p, "manual-measurement");
       await p.getByLabel("Peso (kg)").fill(weight);
       await p.getByRole("button", { name: "Guardar medición" }).click();
     }
@@ -561,7 +581,7 @@ test("existing service worker upgrades while the app stays open and keeps local 
     page.getByRole("button", { name: "Actualizar DUO" }),
   ).toBeHidden();
   const keys = await page.evaluate(() => caches.keys());
-  expect(keys).toContain("gym-duo-v21-guiado");
+  expect(keys).toContain("gym-duo-v22-simple");
   expect(keys).toContain("unrelated-cache");
   expect(keys).not.toContain("gym-duo-test-legacy");
 });
@@ -616,6 +636,7 @@ test("progression cues compare two days, honor fatigue and keep Saturday light",
     .click();
   await nav(page, "Entrenar");
   await page.getByRole("button", { name: "Abrir sesión" }).nth(3).click();
+  await openPanel(page, "manual-session");
   await expect(page.getByText(/Probá el menor incremento/)).toHaveCount(0);
   await nav(page, "Coach");
   await page.locator("[name=fatigue]").selectOption("high");
@@ -662,10 +683,12 @@ test("completed training switches the program and preserves a draft from the pre
     page.getByText(/−1 cm|-1 cm desde la medición anterior/),
   ).toBeVisible();
   await nav(page, "Entrenar");
+  await openPanel(page, "training-plan");
   await expect(
     page.getByRole("heading", { name: "Bloque 1", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Abrir sesión" }).first().click();
+  await openPanel(page, "manual-session");
   for (const row of await page.locator("[data-series]").all()) {
     const fields = row.getByRole("spinbutton");
     for (const [index, value] of ["20", "10", "3"].entries())
@@ -675,6 +698,7 @@ test("completed training switches the program and preserves a draft from the pre
     .getByRole("button", { name: "Guardar sesión", exact: true })
     .click();
   await nav(page, "Entrenar");
+  await openPanel(page, "training-plan");
   await expect(
     page.getByRole("heading", { name: "Bloque 2", exact: true }),
   ).toBeVisible();
@@ -682,6 +706,7 @@ test("completed training switches the program and preserves a draft from the pre
     page.getByRole("heading", { name: "Press y tríceps", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Abrir sesión" }).nth(1).click();
+  await openPanel(page, "manual-session");
   await expect(
     page.getByRole("heading", { name: "Curl predicador con mancuerna" }),
   ).toBeVisible();
@@ -887,6 +912,7 @@ test("guided timer records an exercise and keeps its rest separate", async ({
   await expect(page.locator("#timer")).toBeHidden();
   await nav(page, "Entrenar");
   await page.getByRole("button", { name: "Abrir sesión" }).nth(2).click();
+  await openPanel(page, "manual-session");
   const side = page.locator("section.card").filter({
     has: page.getByRole("heading", { name: "Plancha lateral", exact: true }),
   });
@@ -899,24 +925,53 @@ test("guided timer records an exercise and keeps its rest separate", async ({
   await expect(side.getByRole("spinbutton").nth(1)).toHaveValue("16");
 });
 
-test("cord measurement saves a labelled estimate and update control is available", async ({
+test("clean mobile views hide secondary controls and retain old cord measurements", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "gym-duo-v1",
+      JSON.stringify({
+        people: {
+          Ali: {
+            start: "2026-12-02",
+            logs: [],
+            draft: {},
+            measure: [{ date: "2026-12-02", waist: 83, source: "cord" }],
+          },
+        },
+        who: "Ali",
+      }),
+    );
+  });
   await page.goto("./");
+  await nav(page, "Entrenar");
+  await page.getByRole("button", { name: "Abrir sesión" }).nth(2).click();
+  await expect(page.locator("#manual-session")).not.toHaveAttribute("open", "");
+  const technique = page
+    .locator(".guided")
+    .getByRole("button", { name: "Técnica" });
+  await expect(technique).toHaveCSS("white-space", "nowrap");
+  await technique.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Cerrar" })
+    .click();
   await nav(page, "Progreso");
-  await page.getByText("Medirte sin cinta").click();
-  await page.getByLabel("Ancho de la regla en pantalla").press("End");
-  expect(
-    await page.locator("#card-ruler").evaluate((ruler) => ruler.style.width),
-  ).toBe("310px");
-  await page.getByLabel("Lados cortos completos").fill("15");
-  await page.getByLabel("Sobrante (cm)").fill("2");
-  await page.getByRole("button", { name: "Guardar medida aproximada" }).click();
+  await expect(page.getByText("Medirte sin cinta")).toHaveCount(0);
   await expect(page.locator("#measurement-history")).toContainText(
     "Cintura (cm) 83 · Aproximada con cordón",
   );
+  await expect(
+    page.getByRole("button", { name: "Guardar medición" }),
+  ).toBeHidden();
   await nav(page, "Coach");
   await expect(
     page.getByRole("button", { name: "Buscar y actualizar" }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Calcular discos" }),
+  ).toBeHidden();
 });
