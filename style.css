@@ -337,19 +337,6 @@ summary {
   }
 }
 
-.meal-week {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
-  margin: 12px 0 16px;
-}
-.meal-week button {
-  padding: 4px 0;
-}
-.meal-week button[aria-pressed="true"] small {
-  color: inherit;
-}
-
 .today-hero {
   min-height: 300px;
   border-color: #667f43;
@@ -592,4 +579,39 @@ summary {
 }
 details.card > summary {
   font-weight: 700;
+}
+
+html {
+  overscroll-behavior-y: none;
+}
+body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+input, textarea, [contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+.brand {
+  border: 0;
+  background: transparent;
+  padding-inline: 0;
+  text-align: start;
+  font-weight: 800;
+}
+.brand i {
+  display: inline-block;
+  width: 1em;
+  height: .75em;
+  margin-inline-end: .15em;
+  background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat;
+  border-block: 2px solid currentColor;
+}
+.schedule [aria-current="date"] {
+  grid-column: span 2;
+}
+@media (max-width: 370px) {
+  .schedule [aria-current="date"] {
+    grid-column: 1 / -1;
+  }
 }

@@ -51,7 +51,10 @@ function notice(message) {
 function button(label, action, primary = false) {
   return `<button type="button" ${primary ? 'class="primary"' : ""} onclick="${action}">${label}</button>`;
 }
+const tabs = ["Inicio", "Entrenar", "Comidas", "Progreso", "Coach"];
+let formChanged = false;
 function go(next) {
+  if ($("utility-menu").open) $("utility-menu").close();
   page = next;
   render();
   window.scrollTo(0, 0);
@@ -72,7 +75,7 @@ function render() {
   document.querySelector('meta[name="theme-color"]').content =
     who === "Ali" ? "#211522" : "#101a26";
   $("profile").value = who;
-  $("nav").innerHTML = ["Inicio", "Entrenar", "Comidas", "Progreso", "Coach"]
+  $("nav").innerHTML = tabs
     .map(
       (name) =>
         `<button ${page === name || (page === "Sesión" && name === "Entrenar") ? 'aria-current="page"' : ""} onclick="go('${name}')">${name}</button>`,
@@ -87,6 +90,7 @@ function render() {
     Coach: coach,
   };
   $("app").innerHTML = views[page]();
+  formChanged = false;
   for (const id of openPanels) {
     const panel = $(id);
     if (panel) panel.open = true;
@@ -157,7 +161,7 @@ function home() {
     }
     ${button(draft >= 0 ? "Retomar sesión" : next >= 0 ? "Entrenar ahora" : "Ver semana", next >= 0 ? `openDay(${next})` : "go('Entrenar')", true)}</div>
     <img src="${who === "Ali" ? "assets/ali-dashboard.jpg" : "assets/demo/chest.jpg"}" alt="" width="420" height="270"></section>
-    <section class="card today-week"><div class="line"><h2>Tu semana</h2><strong class="metric">${done.size}/4</strong></div>
+    <section class="card today-week"><h2>Tu semana</h2>
     <div class="today-days">${calendar
       .map((name, index) => {
         const exercise = sessionDays.indexOf(index);
@@ -172,11 +176,12 @@ function home() {
       .join("")}</div>
     <progress aria-label="Sesiones de esta semana" max="4" value="${done.size}"></progress>
     ${weightDue(person().measure) ? button("Toca pesarte", "go('Progreso')") : ""}
-    <div class="line"><span class="muted">Último peso ${latest ? `<strong>${latest.weight} kg</strong>` : "—"}</span>${button("Ver progreso", "go('Progreso')")}</div></section>
+    <div class="line"><span class="muted">Último peso ${latest ? `<strong>${latest.weight} kg</strong>` : "—"}</span>${button("Ver progreso", "go('Progreso')")}</div>
+    ${sessionHistory(done.size)}</section>
     <section class="card today-food"><h2>${meals.length ? "Comidas de hoy" : "Fin de semana"}</h2>
     ${meals.length ? `<dl>${meals.map((meal, index) => `<div>${foodPhoto(meal, true)}<dt>${["Desayuno", "Almuerzo", "Cena"][index]}</dt><dd>${meal.name}</dd></div>`).join("")}</dl>` : "<p>El menú preparado cubre de lunes a viernes.</p>"}
     ${weekday === 6 ? "<p>Hoy toca preparar las comidas de lunes a viernes.</p>" : ""}
-    ${dayNumber(date) - dayNumber(state.shopStart) >= 15 ? "<p>Ya toca la compra quincenal. La lista para los dos está en Comidas.</p>" : ""}
+    ${dayNumber(date) - dayNumber(state.shopStart) >= 15 ? "<p>Ya toca la compra quincenal. Abrí el menú de DUO para ver la lista.</p>" : ""}
     ${button("Ver alimentación", "openMealsToday()")}</section>`;
 }
 function openMealsToday() {
@@ -205,10 +210,12 @@ function training() {
     );
   const block = currentBlock();
   return `<h1>Tu entrenamiento</h1><p class="muted">Cuatro sesiones por semana · ${loggedSets} series registradas esta semana</p>
-    <div class="schedule">${calendar
-      .map((name, index) => {
+    <div class="schedule">${[weekday, ...calendar.keys()]
+      .filter((index, position) => position === 0 || index !== weekday)
+      .map((index) => {
+        const name = calendar[index];
         const slot = sessionDays.indexOf(index);
-        return `<div class="card" ${weekday === index ? 'aria-current="date"' : ""}><small>${name}${weekday === index ? " · Hoy" : ""}</small>
+        return `<div class="card" data-training-day="${slot}" ${weekday === index ? 'aria-current="date"' : ""}><small>${name}${weekday === index ? " · Hoy" : ""}</small>
         <h2>${slot < 0 ? "Descanso" : workout(slot)[0]}</h2>
         ${slot < 0 ? "" : `<p>${done.has(slot) ? "Registrada esta semana" : `${workout(slot)[1].length} ejercicios`}</p>${button("Abrir sesión", `openDay(${slot})`, true)}`}</div>`;
       })
@@ -553,23 +560,22 @@ function foodPhoto(meal, thumbnail = false) {
 function food() {
   const menuWeek = cycleIndex(menuDate, state.menuStart);
   const active = isMealPrepDay(menuDate) ? nutritionDay(menuWeek, who) : null;
-  const next = isoDay(dayNumber(state.shopStart) + 15);
   const week = monday(menuDate);
-  const training = sessionDays.includes(dayNumber(menuDate) - week);
-  const dateLabel = mealDateLabel.format(new Date(menuDate + "T00:00:00Z"));
   return `<h1>Comidas</h1>
     <section class="card" aria-label="Calendario de comidas">
       <div class="line">${button("Anterior", "changeMeal(-1)")}${button("Hoy", "selectMealDate(today())")}${button("Siguiente", "changeMeal(1)")}</div>
-      <label>Fecha del menú<input type="date" value="${menuDate}" onchange="selectMealDate(this.value)"></label>
-      <div class="meal-week" aria-label="Días de esta semana">${calendar
-        .map((name, index) => {
-          const date = isoDay(week + index);
-          return `<button type="button" aria-label="${name} ${date}" aria-pressed="${date === menuDate}" onclick="selectMealDate('${date}')"><small>${name.slice(0, 2)}</small><br>${Number(date.slice(8))}</button>`;
-        })
-        .join("")}</div>
-      <h2>${dateLabel}</h2>${
+      <label>Fecha del menú<select aria-label="Fecha del menú" onchange="selectMealDate(this.value)">
+        ${calendar
+          .map((_, offset) => {
+            const date = isoDay(week + offset);
+            return `<option value="${date}" ${date === menuDate ? "selected" : ""}>${mealDateLabel.format(new Date(date + "T00:00:00Z"))}</option>`;
+          })
+          .join("")}</select></label>
+      <details id="food-jump" data-panel><summary>Ir a otra fecha</summary>
+        <label>Elegir otra fecha<input type="date" value="${menuDate}" onchange="selectMealDate(this.value)"></label>
+      </details>${
         active
-          ? `<p>Menú del ${isoDay(week)} al ${isoDay(week + 4)}</p><strong>${nutrientText(active.totals)}</strong>`
+          ? `<strong>${nutrientText(active.totals)}</strong>`
           : `<p>Fin de semana libre. La preparación cubre de lunes a viernes.</p>${button("Ver el menú del lunes", `selectMealDate('${isoDay(week + 7)}')`)}`
       }
     </section>
@@ -593,10 +599,17 @@ function food() {
           "",
         )}</ul><p>Separá cinco porciones de cada perfil con las cantidades individuales de arriba. Prepará o cortá los ingredientes frescos al servir.</p></details></section>`,
       )
-      .join("")}
-    <details id="food-supplements" class="card" data-panel><summary>Suplementos del día</summary>
-      <p><strong>Creatina monohidratada</strong> · Si ya decidiste tomarla, va a diario, también en descanso. Podés tomarla con agua junto al almuerzo. Si tenés una cirugía programada o tomás medicación, consultá primero con tu equipo clínico.</p>
+      .join("")}`;
+}
+function showUtilityMenu() {
+  const next = isoDay(dayNumber(state.shopStart) + 15);
+  const date = page === "Comidas" ? menuDate : today();
+  const training = sessionDays.includes(dayNumber(date) - monday(date));
+  $("utility-content").innerHTML =
+    `    <details id="food-supplements" class="card" data-panel><summary>Suplementos del día</summary>
+      <p><strong>Creatina monohidratada</strong> · Si ya decidiste tomarla, va a diario, también en descanso. Puede aumentar el peso por el agua retenida. Podés tomarla con agua junto al almuerzo. Si tenés una cirugía programada o tomás medicación, consultá primero con tu equipo clínico.</p>
       <p><strong>Batido de proteína</strong> · ${training ? "Día de entreno. Si te falta proteína, podés tomarlo después de entrenar." : "Día de descanso. Si te falta proteína, podés acompañar una de tus comidas con el batido."} Mezclalo con agua y usá la porción de la etiqueta.</p>
+      <p><strong>Magnesio.</strong> Es un mineral que contribuye a la función muscular. Podés obtenerlo de frijoles, semillas, nueces y hojas verdes. Si estás por operarte o tomás medicamentos, consultá antes de empezar un suplemento. <a href="https://ods.od.nih.gov/factsheets/magnesium-consumer/" target="_blank" rel="noopener">NIH sobre magnesio</a></p>
     </details>
     <details id="food-sources" class="card" data-panel><summary>Fuentes del menú</summary><p class="muted">Los totales corresponden a las comidas. Los frescos y batidos son opcionales. <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener">Composición de alimentos del USDA</a> · <a href="https://github.com/Yuran-Reyes/gym-control/blob/main/assets/food/README.md" target="_blank" rel="noopener">Créditos de las fotos</a>.</p></details>
     <details id="food-prep" class="card" data-panel><summary>Preparación del domingo</summary><p>Prepará tres recetas, con cinco porciones de cada perfil por receta. Porcioná los ingredientes cocidos y etiquetá los recipientes. Refrigerá dentro de dos horas a 4 °C o menos. Congelá desde el domingo las porciones que superarían 3–4 días refrigeradas. Descongelá en refrigeradora y recalentá sobras a 74 °C.</p>
@@ -609,6 +622,7 @@ function food() {
       )
       .join("")}
     ${button("Iniciar nueva quincena", "newShopping()")}</details>`;
+  $("utility-menu").showModal();
 }
 function changeMeal(step) {
   selectMealDate(isoDay(dayNumber(menuDate) + step));
@@ -629,7 +643,9 @@ function newShopping() {
   state.shopStart = today();
   state.shop = {};
   save();
-  render();
+  $("utility-menu").close();
+  showUtilityMenu();
+  $("food-shopping").open = true;
 }
 const measures = [
   ["weight", "Peso (kg)"],
@@ -956,6 +972,26 @@ function waistTrend() {
     : null;
   return `Cintura ${latest.waist} cm${delta === null ? "" : ` · ${delta > 0 ? "+" : ""}${delta} cm desde la medición anterior`}`;
 }
+function sessionHistory(weeklyCount) {
+  return `<details id="session-history" data-panel><summary>${weeklyCount} de 4 sesiones esta semana</summary>${
+    orderedLogs()
+      .map(
+        (
+          log,
+        ) => `<details><summary>${esc(log.date)} · Día ${log.day + 1}${log.partial ? " · Parcial" : ""}</summary>
+      ${log.entries
+        .map(
+          (
+            entry,
+          ) => `<p><strong>${esc(Object.hasOwn(E, entry.id) ? E[entry.id][0] : entry.id)}</strong><br>
+      ${entry.sets.map((set) => `${lb(set.kg)} lb × ${set.reps} ${Object.hasOwn(E, entry.id) ? prescription(entry.id).unit : "reps"} · reserva ${set.rir}`).join("<br>")}</p>`,
+        )
+        .join("")}
+      </details>`,
+      )
+      .join("") || "<p>Aún no hay sesiones.</p>"
+  }</details>`;
+}
 function progress() {
   const user = person();
   return `<h1>Progreso</h1>${weightCard(user)}${workoutRecap(user)}<details id="progress-details" class="card" data-panel><summary>Tendencias de 4 semanas</summary><p>${waistTrend()}</p><div id="progress-summary">${recentProgress(user)}</div></details>
@@ -967,24 +1003,6 @@ function progress() {
     </details>
     <button class="primary">Guardar medición</button></form></details>
     <section class="card"><h2>Historial de mediciones</h2><div id="measurement-history">${measurementHistory(user.measure)}</div></section>
-    <details id="session-history" class="card" data-panel><summary>Sesiones · ${user.logs.length}</summary>${
-      orderedLogs()
-        .map(
-          (
-            log,
-          ) => `<details><summary>${esc(log.date)} · Día ${log.day + 1}${log.partial ? " · Parcial" : ""}</summary>
-      ${log.entries
-        .map(
-          (
-            entry,
-          ) => `<p><strong>${esc(Object.hasOwn(E, entry.id) ? E[entry.id][0] : entry.id)}</strong><br>
-      ${entry.sets.map((set) => `${lb(set.kg)} lb × ${set.reps} ${Object.hasOwn(E, entry.id) ? prescription(entry.id).unit : "reps"} · reserva ${set.rir}`).join("<br>")}</p>`,
-        )
-        .join("")}
-      </details>`,
-        )
-        .join("") || "<p>Aún no hay sesiones.</p>"
-    }</details>
     ${
       user.legacyWorkouts?.length || user.legacyWeights?.length
         ? `<section class="card"><h2>Registros de versiones anteriores</h2>
@@ -1272,7 +1290,105 @@ function closeRest() {
   save();
   tickRest();
 }
+async function pullToSync() {
+  if (!navigator.onLine)
+    return notice("Sin conexión. Tus registros siguen en este dispositivo.");
+  if (syncBusy) return notice("La sincronización ya está en curso.");
+  const currentProfile = who;
+  const currentPage = page;
+  const canRefresh = () =>
+    !formChanged &&
+    !scaleRequest &&
+    !$("utility-menu").open &&
+    !$("modal").open;
+  if (!syncSession || syncSession.profile !== who) {
+    if (canRefresh()) render();
+    return notice(
+      "Vista actualizada. Conectá tu cuenta en Coach para sincronizar.",
+    );
+  }
+  notice("Sincronizando…");
+  await syncNow(true, { refreshProgress: false });
+  if (who !== currentProfile || page !== currentPage) return;
+  if (canRefresh()) render();
+  notice(syncMessage || "Vista actualizada.");
+}
+function setupGestures() {
+  let start;
+  const main = document.querySelector("main");
+  main.addEventListener("input", (event) => {
+    if (event.target.closest("form")) formChanged = true;
+  });
+  main.addEventListener(
+    "touchstart",
+    (event) => {
+      start = null;
+      if (
+        event.touches.length !== 1 ||
+        event.target.closest(
+          "input, select, textarea, button, a, summary, video, .progress-table",
+        )
+      )
+        return;
+      const touch = event.touches[0];
+      if (touch.clientX < 22 || touch.clientX > innerWidth - 22) return;
+      start = { x: touch.clientX, y: touch.clientY, top: window.scrollY <= 2 };
+    },
+    { passive: true },
+  );
+  main.addEventListener(
+    "touchmove",
+    (event) => {
+      if (!start || event.touches.length !== 1 || !event.cancelable) return;
+      const touch = event.touches[0];
+      const dx = Math.abs(touch.clientX - start.x),
+        dy = touch.clientY - start.y;
+      if (
+        (dx > 12 && dx > Math.abs(dy) * 1.6) ||
+        (start.top && window.scrollY <= 2 && dy > 8 && dy > dx * 1.6)
+      ) {
+        event.preventDefault();
+      }
+    },
+    { passive: false },
+  );
+  main.addEventListener(
+    "touchcancel",
+    () => {
+      start = null;
+    },
+    { passive: true },
+  );
+  main.addEventListener(
+    "touchend",
+    (event) => {
+      if (!start || event.touches.length || event.changedTouches.length !== 1)
+        return;
+      const { x, y, top } = start;
+      start = null;
+      const touch = event.changedTouches[0];
+      const dx = touch.clientX - x,
+        dy = touch.clientY - y;
+      if (Math.abs(dx) >= 72 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+        if (formChanged || scaleRequest) return;
+        const position = tabs.indexOf(page === "Sesión" ? "Entrenar" : page);
+        const next = tabs[position + (dx > 0 ? -1 : 1)];
+        if (next) go(next);
+      } else if (
+        top &&
+        dy >= 90 &&
+        dy > Math.abs(dx) * 1.6 &&
+        window.scrollY <= 2
+      ) {
+        pullToSync();
+      }
+    },
+    { passive: true },
+  );
+}
 function init() {
+  $("brand-menu").onclick = showUtilityMenu;
+  setupGestures();
   for (const user of Object.values(state.people)) {
     if (
       !user.draftBlocks ||

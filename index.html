@@ -19,7 +19,7 @@
   <body>
     <header>
       <div class="header-inner">
-        <strong class="brand">GYM CONTROL <span>DUO</span></strong>
+        <button id="brand-menu" type="button" class="brand" aria-label="Abrir menú de DUO" aria-haspopup="dialog" aria-controls="utility-menu"><i aria-hidden="true"></i> GYM CONTROL <span>DUO</span></button>
         <select id="profile" aria-label="Perfil">
           <option value="Yuran">Yurán</option>
           <option value="Ali">Ali</option>
@@ -35,6 +35,10 @@
       <div id="app"></div>
     </main>
     <nav id="nav" aria-label="Navegación principal"></nav>
+    <dialog id="utility-menu" aria-label="Menú de DUO">
+      <div class="line"><h2>Menú</h2><button type="button" onclick="$('utility-menu').close()">Cerrar menú</button></div>
+      <div id="utility-content"></div>
+    </dialog>
     <dialog id="modal" aria-label="Técnica del ejercicio"></dialog>
     <aside id="timer" aria-label="Temporizador de ejercicio y descanso" hidden>
       <div>
