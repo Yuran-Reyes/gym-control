@@ -11,9 +11,17 @@ const openPanel = async (page, id) => {
   if ((await panel.getAttribute("open")) === null)
     await panel.locator(":scope > summary").click();
 };
+const trainingDay = (page, day) =>
+  page
+    .locator(`[data-training-day="${day}"]`)
+    .getByRole("button", { name: "Abrir sesión" });
+const openUtility = (page) =>
+  page.getByRole("button", { name: "Abrir menú de DUO" }).click();
+const closeUtility = (page) =>
+  page.getByRole("button", { name: "Cerrar menú" }).click();
 const firstSession = async (page) => {
   await nav(page, "Entrenar");
-  await page.getByRole("button", { name: "Abrir sesión" }).first().click();
+  await trainingDay(page, 0).click();
   await openPanel(page, "manual-session");
 };
 test("mobile navigation, schedule, separate drafts, full workout and timer controls", async ({
@@ -46,14 +54,14 @@ test("mobile navigation, schedule, separate drafts, full workout and timer contr
     4,
   );
   for (const index of [1, 2, 3]) {
-    await page.getByRole("button", { name: "Abrir sesión" }).nth(index).click();
+    await trainingDay(page, index).click();
     await openPanel(page, "manual-session");
     await expect(
       page.getByRole("button", { name: "Técnica" }).first(),
     ).toBeVisible();
     await page.getByRole("button", { name: "Volver" }).click();
   }
-  await page.getByRole("button", { name: "Abrir sesión" }).first().click();
+  await trainingDay(page, 0).click();
   await openPanel(page, "manual-session");
   await page
     .getByRole("button", { name: "Guardar sesión", exact: true })
@@ -94,12 +102,16 @@ test("mobile navigation, schedule, separate drafts, full workout and timer contr
   await page
     .getByRole("button", { name: "Guardar sesión", exact: true })
     .click();
-  await expect(page.getByText("Sesiones · 1", { exact: true })).toBeVisible();
+  await nav(page, "Inicio");
+  await expect(
+    page.getByText("1 de 4 sesiones esta semana", { exact: true }),
+  ).toBeVisible();
+  await nav(page, "Inicio");
   await openPanel(page, "session-history");
   await page.locator("summary").filter({ hasText: "Día 1" }).click();
   await expect(page.getByText(/25 lb × 12 reps/).first()).toBeVisible();
   await nav(page, "Inicio");
-  await expect(page.getByText("1/4")).toBeVisible();
+  await expect(page.getByText("1 de 4 sesiones esta semana")).toBeVisible();
   await page.getByRole("button", { name: "Ver progreso" }).click();
   await openPanel(page, "manual-measurement");
   await page.getByLabel("Peso (kg)").fill("76");
@@ -121,6 +133,7 @@ test("mobile navigation, schedule, separate drafts, full workout and timer contr
     .click();
   await expect(page.locator("#timer")).toBeVisible();
   await page.getByRole("button", { name: "Guardar sesión parcial" }).click();
+  await nav(page, "Inicio");
   await openPanel(page, "session-history");
   await expect(page.getByText(/Día 1 · Parcial/)).toBeVisible();
   await expect(page.getByText(/76.*35/)).toHaveCount(0);
@@ -168,21 +181,27 @@ test("nutrition, shopping reset, review, plates and export/restore", async ({
     page.getByRole("heading", { name: "Avena con banano y huevos" }),
   ).toBeVisible();
   await expect(page.getByText(/Bebida para los dos/)).toHaveCount(2);
+  await openUtility(page);
   await openPanel(page, "food-supplements");
   await expect(page.getByText(/Día de descanso/)).toBeVisible();
-  await page.getByLabel("Fecha del menú").fill("2027-01-01");
+  await closeUtility(page);
+  await openPanel(page, "food-jump");
+  await page.getByLabel("Elegir otra fecha").fill("2027-01-01");
   await expect(
     page.getByRole("heading", { name: "Avena con banano y huevos" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Jueves 2026-12-31" }).click();
+  await page.getByLabel("Fecha del menú").selectOption("2026-12-31");
+  await openUtility(page);
   await openPanel(page, "food-supplements");
   await expect(page.getByText(/Día de entreno/)).toBeVisible();
+  await closeUtility(page);
   await page.getByText("Ingredientes y preparación").first().click();
   await expect(page.getByText(/Cociná la avena/).first()).toBeVisible();
   await expect(
     page.getByText("Preparar 10 porciones para los dos"),
   ).toHaveCount(3);
-  await page.getByLabel("Fecha del menú").fill("2027-01-02");
+  await openPanel(page, "food-jump");
+  await page.getByLabel("Elegir otra fecha").fill("2027-01-02");
   await expect(page.getByText(/Fin de semana libre/)).toBeVisible();
   await expect(
     page.getByText("Preparar 10 porciones para los dos"),
@@ -193,6 +212,7 @@ test("nutrition, shopping reset, review, plates and export/restore", async ({
     page.getByRole("heading", { name: "Gallo pinto con huevos" }),
   ).toBeVisible();
   await verifyPhotos();
+  await openUtility(page);
   await openPanel(page, "food-shopping");
   const checkbox = page.getByRole("checkbox").first();
   await checkbox.check();
@@ -210,11 +230,13 @@ test("nutrition, shopping reset, review, plates and export/restore", async ({
   await expect(
     page.getByRole("heading", { name: "Avena con banano y yogur" }),
   ).toBeVisible();
+  await openUtility(page);
   await openPanel(page, "food-shopping");
   await expect(checkbox).toBeChecked();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Iniciar nueva quincena" }).click();
   await expect(checkbox).not.toBeChecked();
+  await closeUtility(page);
   await nav(page, "Coach");
   await page.locator("[name=fatigue]").selectOption("low");
   await page.locator("[name=pain]").selectOption("yes");
@@ -280,7 +302,7 @@ test("video playback for every active exercise, offline reload and service worke
     await profile(page, name);
     for (let day = 0; day < 4; day++) {
       await nav(page, "Entrenar");
-      await page.getByRole("button", { name: "Abrir sesión" }).nth(day).click();
+      await trainingDay(page, day).click();
       await openPanel(page, "manual-session");
       for (const exercise of await page.locator("section.card").all()) {
         const title = await exercise.getByRole("heading").textContent();
@@ -308,7 +330,7 @@ test("video playback for every active exercise, offline reload and service worke
     [2, "Trabajo de glúteos", "bridge"],
   ]) {
     await nav(page, "Entrenar");
-    await page.getByRole("button", { name: "Abrir sesión" }).nth(day).click();
+    await trainingDay(page, day).click();
     await openPanel(page, "manual-session");
     await page.getByLabel(label).selectOption(choice);
     await page
@@ -342,6 +364,7 @@ test("video playback for every active exercise, offline reload and service worke
   for (const [index, value] of ["5", "12", "3"].entries())
     await roller.nth(index).fill(value);
   await page.getByRole("button", { name: "Guardar sesión parcial" }).click();
+  await nav(page, "Inicio");
   await openPanel(page, "session-history");
   await page.getByText(/Día 1 · Parcial/).click();
   await expect(
@@ -513,9 +536,9 @@ test("browser sync merges both devices and survives an offline write using simul
     await expect.poll(() => row.payload.measure.length).toBe(1);
     await second.setOffline(false);
     await expect.poll(() => row.payload.measure.length).toBe(2);
-    await nav(a, "Coach");
-    await a.getByRole("button", { name: "Sincronizar ahora" }).click();
-    await expect(a.locator("#syncStatus")).toHaveText("Sincronizado.");
+    await nav(a, "Inicio");
+    await a.evaluate(() => pullToSync());
+    await expect(a.locator("#notice")).toHaveText("Sincronizado.");
     await nav(a, "Progreso");
     await expect(a.getByText(/Peso \(kg\) 67/)).toBeVisible();
     await nav(a, "Coach");
@@ -581,7 +604,7 @@ test("existing service worker upgrades while the app stays open and keeps local 
     page.getByRole("button", { name: "Actualizar DUO" }),
   ).toBeHidden();
   const keys = await page.evaluate(() => caches.keys());
-  expect(keys).toContain("gym-duo-v22-simple");
+  expect(keys).toContain("gym-duo-v23-gestos");
   expect(keys).toContain("unrelated-cache");
   expect(keys).not.toContain("gym-duo-test-legacy");
 });
@@ -635,7 +658,7 @@ test("progression cues compare two days, honor fatigue and keep Saturday light",
     .getByRole("button", { name: "Cerrar" })
     .click();
   await nav(page, "Entrenar");
-  await page.getByRole("button", { name: "Abrir sesión" }).nth(3).click();
+  await trainingDay(page, 3).click();
   await openPanel(page, "manual-session");
   await expect(page.getByText(/Probá el menor incremento/)).toHaveCount(0);
   await nav(page, "Coach");
@@ -689,7 +712,7 @@ test("completed training switches the program and preserves a draft from the pre
   await expect(
     page.getByRole("heading", { name: "Bloque 1", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Abrir sesión" }).first().click();
+  await trainingDay(page, 0).click();
   await openPanel(page, "manual-session");
   for (const row of await page.locator("[data-series]").all()) {
     const fields = row.getByRole("spinbutton");
@@ -707,7 +730,7 @@ test("completed training switches the program and preserves a draft from the pre
   await expect(
     page.getByRole("heading", { name: "Press y tríceps", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Abrir sesión" }).nth(1).click();
+  await trainingDay(page, 1).click();
   await openPanel(page, "manual-session");
   await expect(
     page.getByRole("heading", { name: "Curl predicador con mancuerna" }),
@@ -913,7 +936,7 @@ test("guided timer records an exercise and keeps its rest separate", async ({
   await expect(plank.getByRole("spinbutton").nth(1)).toHaveValue("20");
   await expect(page.locator("#timer")).toBeHidden();
   await nav(page, "Entrenar");
-  await page.getByRole("button", { name: "Abrir sesión" }).nth(2).click();
+  await trainingDay(page, 2).click();
   await openPanel(page, "manual-session");
   const side = page.locator("section.card").filter({
     has: page.getByRole("heading", { name: "Plancha lateral", exact: true }),
@@ -949,7 +972,7 @@ test("clean mobile views hide secondary controls and retain old cord measurement
   });
   await page.goto("./");
   await nav(page, "Entrenar");
-  await page.getByRole("button", { name: "Abrir sesión" }).nth(2).click();
+  await trainingDay(page, 2).click();
   await expect(page.locator("#manual-session")).not.toHaveAttribute("open", "");
   const technique = page
     .locator(".guided")
@@ -976,4 +999,60 @@ test("clean mobile views hide secondary controls and retain old cord measurement
   await expect(
     page.getByRole("button", { name: "Calcular discos" }),
   ).toBeHidden();
+});
+
+test("mobile gestures navigate, refresh and put Friday rest first", async ({
+  browser,
+  browserName,
+  baseURL,
+}) => {
+  test.skip(browserName !== "chromium", "Touch input uses Chromium DevTools.");
+  const context = await browser.newContext({
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 390, height: 800 },
+  });
+  try {
+    const page = await context.newPage();
+    await page.clock.install({ time: new Date("2026-12-04T12:00:00") });
+    await page.goto(baseURL);
+    const cdp = await context.newCDPSession(page);
+    const swipe = async (x, y, dx, dy) => {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x, y }],
+      });
+      for (let step = 1; step <= 8; step++) {
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [{ x: x + (dx * step) / 8, y: y + (dy * step) / 8 }],
+        });
+      }
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    };
+    await swipe(285, 78, -170, 0);
+    const todayCard = page.locator(".schedule > .card").first();
+    await expect(todayCard).toHaveText(/Viernes · Hoy.*Descanso/s);
+    expect(await todayCard.evaluate((card) => card.offsetWidth)).toBe(
+      await page.locator(".schedule").evaluate((grid) => grid.clientWidth),
+    );
+    await expect(page.locator("main")).toHaveCSS("user-select", "none");
+    await swipe(102, 78, 180, 0);
+    await expect(
+      page.getByRole("heading", { name: "Hola, Yurán" }),
+    ).toBeVisible();
+    await swipe(185, 78, 0, 150);
+    await expect(page.locator("#notice")).toContainText("Vista actualizada");
+    await context.setOffline(true);
+    await swipe(185, 78, 0, 150);
+    await expect(page.locator("#notice")).toContainText("Sin conexión");
+    await openUtility(page);
+    await openPanel(page, "food-supplements");
+    await expect(page.getByText(/Magnesio/).first()).toBeVisible();
+  } finally {
+    await context.close();
+  }
 });

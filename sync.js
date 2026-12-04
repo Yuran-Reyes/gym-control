@@ -354,7 +354,7 @@ function syncPayload(remote, local) {
         : local.review || null,
   };
 }
-async function syncNow(interactive = false) {
+async function syncNow(interactive = false, { refreshProgress = true } = {}) {
   const session = syncSession;
   if (
     !session ||
@@ -445,6 +445,7 @@ async function syncNow(interactive = false) {
         }
       }
       if (
+        refreshProgress &&
         page === "Progreso" &&
         !scaleRequest &&
         !document.activeElement?.matches("input")
