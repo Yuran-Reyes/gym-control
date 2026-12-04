@@ -546,11 +546,9 @@ const nutrientText = (values) =>
 function isoDay(value) {
   return new Date(value * 86400000).toISOString().slice(0, 10);
 }
-const mealDateLabel = new Intl.DateTimeFormat("es-CR", {
-  weekday: "long",
+const mealRangeDate = new Intl.DateTimeFormat("es-CR", {
   day: "numeric",
   month: "long",
-  year: "numeric",
   timeZone: "UTC",
 });
 function foodPhoto(meal, thumbnail = false) {
@@ -564,18 +562,15 @@ function food() {
   return `<h1>Comidas</h1>
     <section class="card" aria-label="Calendario de comidas">
       <div class="line">${button("Anterior", "changeMeal(-1)")}${button("Hoy", "selectMealDate(today())")}${button("Siguiente", "changeMeal(1)")}</div>
-      <label>Fecha del menú<select aria-label="Fecha del menú" onchange="selectMealDate(this.value)">
-        ${calendar
-          .map((_, offset) => {
-            const date = isoDay(week + offset);
-            return `<option value="${date}" ${date === menuDate ? "selected" : ""}>${mealDateLabel.format(new Date(date + "T00:00:00Z"))}</option>`;
-          })
-          .join("")}</select></label>
-      <details id="food-jump" data-panel><summary>Ir a otra fecha</summary>
-        <label>Elegir otra fecha<input type="date" value="${menuDate}" onchange="selectMealDate(this.value)"></label>
-      </details>${
+      <label>Fecha del menú<input type="date" value="${menuDate}" onchange="selectMealDate(this.value)"></label>
+      <div class="meal-week" aria-label="Días de esta semana">${calendar
+        .map((name, index) => {
+          const date = isoDay(week + index);
+          return `<button type="button" aria-label="${name} ${date}" aria-pressed="${date === menuDate}" onclick="selectMealDate('${date}')"><small>${name.slice(0, 2)}</small><br>${Number(date.slice(8))}</button>`;
+        })
+        .join("")}</div>${
         active
-          ? `<strong>${nutrientText(active.totals)}</strong>`
+          ? `<p>Menú de la semana del ${mealRangeDate.format(week * 86400000)} al ${mealRangeDate.format((week + 4) * 86400000)}</p><strong>${nutrientText(active.totals)}</strong>`
           : `<p>Fin de semana libre. La preparación cubre de lunes a viernes.</p>${button("Ver el menú del lunes", `selectMealDate('${isoDay(week + 7)}')`)}`
       }
     </section>
