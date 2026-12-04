@@ -53,11 +53,25 @@ function button(label, action, primary = false) {
 }
 const tabs = ["Inicio", "Entrenar", "Comidas", "Progreso", "Coach"];
 let formChanged = false;
-function go(next) {
+let tabMotion;
+function go(next, swipeDirection = 0) {
+  tabMotion?.cancel();
   if ($("utility-menu").open) $("utility-menu").close();
   page = next;
   render();
   window.scrollTo(0, 0);
+  if (
+    swipeDirection &&
+    !matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    tabMotion = $("app").animate(
+      [
+        { transform: `translateX(${swipeDirection * 12}px)`, opacity: 0.65 },
+        { transform: "translateX(0)", opacity: 1 },
+      ],
+      { duration: 200, easing: "ease-out" },
+    );
+  }
 }
 let renderedView;
 function render() {
@@ -210,17 +224,22 @@ function training() {
       0,
     );
   const block = currentBlock();
-  return `<div class="line training-heading"><h1>Tu entrenamiento</h1>${button("Clases extra", "go('Clases')")}</div><p class="muted">Cuatro sesiones por semana · ${loggedSets} series registradas esta semana</p>
-    <div class="schedule">${[weekday, ...calendar.keys()]
-      .filter((index, position) => position === 0 || index !== weekday)
-      .map((index) => {
-        const name = calendar[index];
-        const slot = sessionDays.indexOf(index);
-        return `<div class="card" data-training-day="${slot}" ${weekday === index ? 'aria-current="date"' : ""}><small>${name}${weekday === index ? " · Hoy" : ""}</small>
+  const dayCard = (index) => {
+    const name = calendar[index];
+    const slot = sessionDays.indexOf(index);
+    return `<div class="card" data-training-day="${slot}" ${weekday === index ? 'aria-current="date"' : ""}><small>${name}${weekday === index ? " · Hoy" : ""}</small>
         <h2>${slot < 0 ? "Descanso" : workout(slot)[0]}</h2>
         ${slot < 0 ? "" : `<p>${done.has(slot) ? "Registrada esta semana" : `${workout(slot)[1].length} ejercicios`}</p>${button("Abrir sesión", `openDay(${slot})`, true)}`}</div>`;
-      })
-      .join("")}</div>
+  };
+  return `<div class="line training-heading"><h1>Tu entrenamiento</h1>${button("Clases extra", "go('Clases')")}</div><p class="muted">Cuatro sesiones por semana · ${loggedSets} series registradas esta semana</p>
+    <div class="schedule">${dayCard(weekday)}</div>
+    <details id="training-week" class="card" data-panel>
+      <summary>Resto de la rutina</summary>
+      <div class="schedule">${[...calendar.keys()]
+        .filter((index) => index !== weekday)
+        .map(dayCard)
+        .join("")}</div>
+    </details>
     <details id="training-plan" class="card" data-panel><summary>Plan y recuperación</summary>
       <h2>Bloque ${block.index + 1}</h2>
       <p>${
@@ -1383,7 +1402,7 @@ function setupGestures() {
           ["Sesión", "Clases"].includes(page) ? "Entrenar" : page,
         );
         const next = tabs[position + (dx > 0 ? -1 : 1)];
-        if (next) go(next);
+        if (next) go(next, dx < 0 ? 1 : -1);
       } else if (
         top &&
         dy >= 90 &&
