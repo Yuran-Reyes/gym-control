@@ -175,6 +175,8 @@ function home() {
     <div class="line"><span class="muted">Último peso ${latest ? `<strong>${latest.weight} kg</strong>` : "—"}</span>${button("Ver progreso", "go('Progreso')")}</div></section>
     <section class="card today-food"><h2>${meals.length ? "Comidas de hoy" : "Fin de semana"}</h2>
     ${meals.length ? `<dl>${meals.map((meal, index) => `<div>${foodPhoto(meal, true)}<dt>${["Desayuno", "Almuerzo", "Cena"][index]}</dt><dd>${meal.name}</dd></div>`).join("")}</dl>` : "<p>El menú preparado cubre de lunes a viernes.</p>"}
+    ${weekday === 6 ? "<p>Hoy toca preparar las comidas de lunes a viernes.</p>" : ""}
+    ${dayNumber(date) - dayNumber(state.shopStart) >= 15 ? "<p>Ya toca la compra quincenal. La lista para los dos está en Comidas.</p>" : ""}
     ${button("Ver alimentación", "openMealsToday()")}</section>`;
 }
 function openMealsToday() {
@@ -280,12 +282,71 @@ function chooseExercise(id, selected) {
   save();
   render();
 }
+function previousExercise(id) {
+  return orderedLogs()
+    .filter(
+      (log) => who !== "Yuran" || (day === 3 ? log.day === 3 : log.day !== 3),
+    )
+    .flatMap((log) => log.entries)
+    .find((entry) => entry.id === id && entry.sets.length);
+}
+function guidedSession(ids) {
+  for (const planned of ids) {
+    const id = plannedExercise(planned);
+    const count = setCount(id);
+    const index = Array.from({ length: count }, (_, i) => i).find(
+      (i) => !readDraft(id, i)?.complete,
+    );
+    if (index === undefined) continue;
+    const target = prescription(id);
+    const timed = target.unit === "segundos";
+    const draft = readDraft(id, index);
+    const last = previousExercise(id)?.sets[index];
+    const previousSet = readDraft(id, index - 1);
+    const kg = draft?.kg ?? previousSet?.kg ?? last?.kg ?? (timed ? 0 : null);
+    const reserve = draft?.rir ?? previousSet?.rir;
+    return `<div class="card guided"><h2>Siguiente serie</h2>
+      <p><strong>${E[id][0]}</strong> · Serie ${index + 1} de ${count}</p>
+      <p>Objetivo ${target.min}–${target.max} ${target.unit}${id === "sideplank" ? " por lado" : ""}.</p>
+      <form id="guided-form" data-guided-exercise="${id}" data-guided-series="${index}" onsubmit="saveGuided(event, '${id}', ${index})">
+        <div class="grid">
+          <label>Carga total (lb)<input name="load" type="number" min="0" step="any" inputmode="decimal" value="${kg === null ? "" : lb(kg)}" required></label>
+          <label>${timed ? "Segundos hechos" : "Repeticiones hechas"}<input name="amount" type="number" min="1" max="1000" inputmode="numeric" value="${draft?.reps ?? (timed ? "" : target.min)}" required></label>
+          <label>${timed ? "Reserva de esfuerzo" : "Repeticiones en reserva"}<select name="reserve" required><option value="">Elegí tu reserva</option>
+            ${Array.from({ length: 11 }, (_, value) => `<option value="${value}" ${reserve === value ? "selected" : ""}>${value}</option>`).join("")}
+          </select></label>
+        </div>
+        ${timed ? button(`Iniciar cronómetro · ${target.min} s`, `startExerciseTimer('${id}', ${index})`, true) : ""}
+        <button type="submit" class="primary">Serie lista</button>
+      </form></div>`;
+  }
+  return (
+    '<div class="card guided"><h2>Series listas</h2><p>Guardá la sesión para sumarla al historial.</p>' +
+    button("Guardar sesión guiada", "finish()", true) +
+    "</div>"
+  );
+}
+function saveGuided(event, id, index) {
+  event.preventDefault();
+  const values = new FormData(event.target);
+  const set = {
+    kg: Number(values.get("load")) / LB_PER_KG,
+    reps: Number(values.get("amount")),
+    rir: Number(values.get("reserve")),
+    complete: true,
+  };
+  if (!validSet(set)) return;
+  Object.assign(draftSlot(id, index), set);
+  startRest(prescription(id).rest);
+  render();
+}
 function session() {
   const [name, ids] = workout(day);
   const user = person();
   return `${button("Volver", "go('Entrenar')")}<h1>${name}</h1>
     <p>${workoutFocus(day)}</p>
     <p>Registrá la carga total en lb. Para mancuernas, sumá ambas. Si el ejercicio usa solo tu peso o una banda, indicá 0 lb. Reserva significa cuántas repeticiones más podrías hacer.</p>
+    ${guidedSession(ids)}
     ${ids
       .map((planned) => {
         const id = plannedExercise(planned);
@@ -295,10 +356,7 @@ function session() {
           : null;
         const target = prescription(id),
           draft = user.draft[`${day}-${id}`] || [];
-        const previous = orderedLogs()
-          .filter((log) => who !== "Yuran" || day === 3 || log.day !== 3)
-          .flatMap((log) => log.entries)
-          .find((entry) => entry.id === id && entry.sets.length);
+        const previous = previousExercise(id);
         const advice = progression({
           profile: who,
           id,
@@ -339,6 +397,7 @@ function session() {
             <button type="button" aria-label="Completar serie ${index + 1} de ${E[id][0]}" aria-pressed="${set?.complete === true}" onclick="completeSet('${id}',${index},this)">✓</button>
           </div>`;
         }).join("")}
+        ${target.unit === "segundos" ? button("Cronometrar ejercicio", `startNextTimedSet('${id}')`) : ""}
         ${button(`Iniciar descanso · ${target.rest} s`, `startRest(${target.rest})`)}
       </section>`;
       })
@@ -348,7 +407,7 @@ function session() {
 function readDraft(id, index) {
   return person().draft[`${day}-${id}`]?.[index];
 }
-function editSet(id, index, key, value) {
+function draftSlot(id, index) {
   const user = person();
   const count = setCount(id);
   const counts = (user.draftCounts ??= {});
@@ -356,7 +415,10 @@ function editSet(id, index, key, value) {
   if (!Number.isInteger(counts[day])) (counts[day] ??= {})[id] = count;
   const sets = (user.draft[`${day}-${id}`] ??= []);
   sets[index] ??= {};
-  const set = sets[index];
+  return sets[index];
+}
+function editSet(id, index, key, value) {
+  const set = draftSlot(id, index);
   set[key] =
     value === "" ? null : Number(value) / (key === "kg" ? LB_PER_KG : 1);
   set.complete = false;
@@ -375,6 +437,7 @@ function completeSet(id, index, control) {
   control.setAttribute("aria-pressed", String(set.complete));
   save();
   if (set.complete) startRest(prescription(id).rest);
+  render();
 }
 function finish(partial = false) {
   const user = person();
@@ -582,6 +645,36 @@ function measureFields(fields) {
     )
     .join("");
 }
+function weeklyReadout(user, weeks, date) {
+  const [previous, current] = weeks.slice(-2);
+  const dates = (week) =>
+    new Set(
+      user.measure
+        .filter(
+          (entry) =>
+            entry.weight > 0 &&
+            entry.date >= week.start &&
+            entry.date <= week.end,
+        )
+        .map((entry) => entry.date),
+    ).size;
+  const hasTrend = dates(previous) >= 2 && dates(current) >= 2;
+  const difference = hasTrend
+    ? Number((current.weight - previous.weight).toFixed(2))
+    : null;
+  const recent = orderedLogs().find(
+    (log) => log.date >= current.start && log.date <= date,
+  );
+  const match =
+    recent &&
+    sessionComparison(recent, user.logs, who).find(
+      ({ id }) => Object.hasOwn(E, id) && prescription(id).unit !== "segundos",
+    );
+  if (!hasTrend && !match) return "";
+  return `<p><strong>Peso y rendimiento esta semana</strong></p>
+    <p>${hasTrend ? `Peso promedio ${difference > 0 ? "+" : ""}${difference} kg frente a los siete días anteriores.` : "El peso aún tiene pocas lecturas para comparar las dos semanas."}
+    ${match ? `${E[match.id][0]} a ${lb(match.set.kg)} lb: ${match.previous.reps} → ${match.set.reps} ${prescription(match.id).unit}.` : "Aún no hay una serie comparable a la misma carga."}</p>`;
+}
 function recentProgress(user) {
   const mainLifts = [
     ...new Set(
@@ -614,6 +707,7 @@ function recentProgress(user) {
     weeks.some((week) => week.strongest.has(id)),
   );
   return `<section class="card"><h2>Últimas 4 semanas</h2>
+    ${weeklyReadout(user, weeks, today())}
     <p><strong>Peso</strong> · ${trend("weight")}</p>
     <p><strong>Cintura</strong> · ${trend("waist")}</p>
     <div class="progress-table"><table><thead><tr><th scope="col">Medida</th>${weeks
@@ -835,9 +929,55 @@ function measurementHistory(entries) {
         `<p><strong>${esc(item.date)}</strong> · ${measures
           .filter(([key]) => item[key] > 0)
           .map(([key, label]) => `${label} ${item[key]}`)
-          .join(" · ")}${item.source === "yoda1" ? " · Bluetooth" : ""}</p>`,
+          .join(
+            " · ",
+          )}${item.source === "yoda1" ? " · Bluetooth" : item.source === "cord" ? " · Aproximada con cordón" : ""}</p>`,
     )
     .join("");
+}
+function measureWithoutTape() {
+  return `<details class="card"><summary>Medirte sin cinta</summary>
+    <p>Usá un cordón fino que no se estire y una tarjeta de tamaño bancario estándar. Rodeá la zona con el cordón sin apretarlo. Para la cintura, mantenelo horizontal a mitad entre la última costilla y la cadera y marcá donde se junta al soltar el aire normalmente.</p>
+    <p>Estirá el cordón sobre una mesa. Contá cuántas veces cabe el <strong>lado corto</strong> de la tarjeta entre tus marcas. Ajustá la regla de pantalla al lado corto de esa misma tarjeta para medir el sobrante.</p>
+    <label>Ancho de la regla en pantalla<input type="range" min="115" max="310" value="204" oninput="$('card-ruler').style.width = this.value + 'px'"></label>
+    <div id="card-ruler" aria-label="Regla ajustable de cero a 5,4 centímetros"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5,4 cm</span></div>
+    <form onsubmit="saveCordMeasurement(event)">
+      <div class="grid">
+        <div><label for="cord-zone">Zona</label><select id="cord-zone" name="zone">${measures
+          .slice(1)
+          .map(([key, label]) => `<option value="${key}">${label}</option>`)
+          .join("")}</select></div>
+        <label>Lados cortos completos<input name="units" type="number" min="0" max="64" value="0" required inputmode="numeric"></label>
+        <label>Sobrante (cm)<input name="remainder" type="number" min="0" max="5.3" step=".1" value="0" required inputmode="decimal"></label>
+      </div>
+      <p class="muted">La medida es aproximada. Repetí con el mismo cordón y la misma referencia.</p>
+      <button type="submit" class="primary">Guardar medida aproximada</button>
+    </form>
+  </details>`;
+}
+function saveCordMeasurement(event) {
+  event.preventDefault();
+  const data = new FormData(event.target);
+  const zone = data.get("zone");
+  if (!measures.slice(1).some(([key]) => key === zone)) return;
+  const cm =
+    Math.round(
+      (Number(data.get("units")) * 5.398 + Number(data.get("remainder"))) * 10,
+    ) / 10;
+  if (cm < 1 || cm > 350) return notice("Revisá la longitud antes de guardar.");
+  const history = person().measure;
+  history.push({
+    id: crypto.randomUUID(),
+    date: today(),
+    [zone]: cm,
+    source: "cord",
+  });
+  if (!save()) {
+    history.pop();
+    return;
+  }
+  notice("Medida aproximada guardada.");
+  render();
 }
 function progress() {
   const user = person();
@@ -848,6 +988,7 @@ function progress() {
       <div class="grid">${measureFields(measures.slice(2))}</div>
     </details>
     <button class="primary">Guardar medición</button></form></section>
+    ${measureWithoutTape()}
     <section class="card"><h2>Historial de mediciones</h2><div id="measurement-history">${measurementHistory(user.measure)}</div></section>
     <section class="card"><h2>Sesiones · ${user.logs.length}</h2>${
       orderedLogs()
@@ -902,7 +1043,8 @@ function supplements() {
     <a href="https://ods.od.nih.gov/factsheets/ExerciseAndAthleticPerformance-HealthProfessional/" target="_blank" rel="noopener">Referencia del NIH</a></section>`;
 }
 function coach() {
-  return `<h1>Coach</h1><section class="card"><h2>Evaluación de recuperación</h2><p>${person().review ? esc(person().review.message) : "Completá la evaluación antes de probar incrementos."}</p>
+  return `<h1>Coach</h1><div class="card"><h2>Actualización de DUO</h2>
+    ${button("Buscar y actualizar", "checkAppUpdateManually()")}<p id="update-check-status" role="status" class="muted"></p></div><section class="card"><h2>Evaluación de recuperación</h2><p>${person().review ? esc(person().review.message) : "Completá la evaluación antes de probar incrementos."}</p>
     <form onsubmit="reviewSave(event)">
       <label>¿Cómo está tu recuperación?<select name="fatigue" required><option value="">Elegí una opción</option><option value="low">Normal</option><option value="high">Fatiga alta</option></select></label>
       <label>¿Tuviste dolor o inestabilidad?<select name="pain" required><option value="">Elegí una opción</option><option value="yes">Sí</option><option value="no">No</option></select></label>
@@ -1009,6 +1151,71 @@ function startRest(seconds) {
   save();
   tickRest();
 }
+function startNextTimedSet(id) {
+  const index = Array.from({ length: setCount(id) }, (_, value) => value).find(
+    (value) => !readDraft(id, value)?.complete,
+  );
+  if (index === undefined)
+    return notice("Ya completaste las series de este ejercicio.");
+  startExerciseTimer(id, index);
+}
+function startExerciseTimer(id, index) {
+  const current = person().timer;
+  if (
+    current?.exercise &&
+    !confirm("Hay un cronómetro de ejercicio activo. ¿Reiniciarlo?")
+  )
+    return;
+  unlockAudio();
+  const duration = prescription(id).min;
+  person().timer = {
+    end: Date.now() + duration * 1000,
+    exercise: id,
+    day,
+    index,
+    duration,
+  };
+  save();
+  tickRest();
+}
+function recordExerciseTime() {
+  const timer = person().timer;
+  if (!timer?.exercise || page !== "Sesión" || day !== timer.day) return;
+  const elapsed = timer.duration - restSeconds(timer);
+  if (elapsed <= 0) return;
+  if (timer.exercise === "sideplank" && timer.firstSide == null) {
+    timer.firstSide = elapsed;
+    timer.end = Date.now() + timer.duration * 1000;
+    timer.alerted = false;
+    delete timer.paused;
+    save();
+    tickRest();
+    return;
+  }
+  const form = $("guided-form");
+  const set = draftSlot(timer.exercise, timer.index);
+  if (
+    form?.dataset.guidedExercise === timer.exercise &&
+    Number(form.dataset.guidedSeries) === timer.index
+  ) {
+    set.kg =
+      form.elements.load.value === ""
+        ? null
+        : Number(form.elements.load.value) / LB_PER_KG;
+    set.rir =
+      form.elements.reserve.value === ""
+        ? null
+        : Number(form.elements.reserve.value);
+  }
+  set.kg ??= 0;
+  set.reps = Math.min(elapsed, timer.firstSide ?? elapsed);
+  set.complete = false;
+  closeRest();
+  render();
+  notice(
+    `${set.reps} segundos listos. Confirmá Serie lista para registrarlos y comenzar el descanso.`,
+  );
+}
 function restSeconds(timer) {
   return Math.max(
     0,
@@ -1021,6 +1228,15 @@ function tickRest() {
   document.body.classList.toggle("resting", !!timer);
   if (!timer) return;
   const left = restSeconds(timer);
+  const exercise = Object.hasOwn(E, timer.exercise) ? timer.exercise : null;
+  $("extraRest").hidden = !!exercise;
+  const recordTime = $("recordExerciseTime");
+  recordTime.hidden = !exercise || page !== "Sesión" || day !== timer.day;
+  recordTime.disabled = left >= timer.duration;
+  recordTime.textContent =
+    exercise === "sideplank" && timer.firstSide == null
+      ? "Iniciar segundo lado"
+      : "Usar tiempo";
   $("clock").textContent = [Math.floor(left / 60), left % 60]
     .map((value) => String(value).padStart(2, "0"))
     .join(":");
@@ -1028,10 +1244,14 @@ function tickRest() {
   $("pauseRest").disabled = left === 0;
   const status =
     left === 0
-      ? "Descanso terminado"
+      ? exercise
+        ? "Tiempo de ejercicio terminado"
+        : "Descanso terminado"
       : timer.paused != null
         ? "En pausa"
-        : "Descanso entre series";
+        : exercise
+          ? `${E[exercise][0]}${exercise === "sideplank" ? (timer.firstSide == null ? " · Primer lado" : " · Segundo lado") : ""}`
+          : "Descanso entre series";
   if ($("timerStatus").textContent !== status)
     $("timerStatus").textContent = status;
   if (left || timer.alerted) return;
@@ -1107,6 +1327,43 @@ function init() {
   reconnectSync();
   if ("serviceWorker" in navigator) setupAppUpdates();
 }
+let appRegistration;
+let appUpdateReady = false;
+let manualUpdateRequested = false;
+async function checkAppUpdateManually() {
+  const feedback = $("update-check-status");
+  if (!feedback) return;
+  if (!navigator.onLine) {
+    feedback.textContent = "Conectate a internet para buscar cambios.";
+    return;
+  }
+  if (appUpdateReady) {
+    location.reload();
+    return;
+  }
+  if (!appRegistration) {
+    feedback.textContent =
+      "El navegador todavía está preparando las actualizaciones.";
+    return;
+  }
+  manualUpdateRequested = true;
+  feedback.textContent = "Buscando cambios…";
+  try {
+    await appRegistration.update();
+    if (appUpdateReady) location.reload();
+    else if (appRegistration.installing || appRegistration.waiting) {
+      feedback.textContent =
+        "Descargando la actualización. DUO te avisará cuando esté lista.";
+    } else {
+      manualUpdateRequested = false;
+      feedback.textContent = "Ya tenés la última versión.";
+    }
+  } catch {
+    manualUpdateRequested = false;
+    feedback.textContent =
+      "No se pudo buscar la actualización. Probá de nuevo.";
+  }
+}
 async function setupAppUpdates() {
   const workers = navigator.serviceWorker;
   let controller = workers.controller;
@@ -1115,12 +1372,18 @@ async function setupAppUpdates() {
     controller = workers.controller;
     const banner = $("app-update");
     if (banner && previous && controller && previous !== controller) {
-      banner.hidden = false;
+      appUpdateReady = true;
+      if (
+        (page === "Inicio" || (page === "Coach" && manualUpdateRequested)) &&
+        !person().timer &&
+        previous.scriptURL === controller.scriptURL
+      ) {
+        location.reload();
+      } else banner.hidden = false;
     }
   });
-  let registration;
   try {
-    registration = await workers.register("./sw.js", {
+    appRegistration = await workers.register("./sw.js", {
       updateViaCache: "none",
     });
   } catch {
@@ -1136,7 +1399,7 @@ async function setupAppUpdates() {
     )
       return;
     lastCheck = Date.now();
-    registration.update().catch(() => {});
+    appRegistration.update().catch(() => {});
   }
   document.addEventListener("visibilitychange", checkUpdate);
   window.addEventListener("online", checkUpdate);

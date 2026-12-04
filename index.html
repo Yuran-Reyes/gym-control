@@ -36,13 +36,14 @@
     </main>
     <nav id="nav" aria-label="Navegación principal"></nav>
     <dialog id="modal" aria-label="Técnica del ejercicio"></dialog>
-    <aside id="timer" aria-label="Temporizador de descanso" hidden>
+    <aside id="timer" aria-label="Temporizador de ejercicio y descanso" hidden>
       <div>
         <small id="timerStatus" role="status"></small>
         <div id="clock">00:00</div>
       </div>
       <button id="pauseRest" onclick="toggleRest()">Pausar</button>
-      <button onclick="addRest()">+30 s</button>
+      <button id="extraRest" onclick="addRest()">+30 s</button>
+      <button id="recordExerciseTime" onclick="recordExerciseTime()" hidden>Usar tiempo</button>
       <button onclick="closeRest()">Cerrar</button>
     </aside>
     <script src="./core.js"></script>
