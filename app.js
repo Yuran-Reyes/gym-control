@@ -1105,8 +1105,40 @@ function init() {
   save();
   setInterval(tickRest, 250);
   reconnectSync();
-  if ("serviceWorker" in navigator)
-    navigator.serviceWorker.register("./sw.js").catch(() => {
-      notice("La instalación sin conexión no está disponible todavía.");
+  if ("serviceWorker" in navigator) setupAppUpdates();
+}
+async function setupAppUpdates() {
+  const workers = navigator.serviceWorker;
+  let controller = workers.controller;
+  workers.addEventListener("controllerchange", () => {
+    const previous = controller;
+    controller = workers.controller;
+    const banner = $("app-update");
+    if (banner && previous && controller && previous !== controller) {
+      banner.hidden = false;
+    }
+  });
+  let registration;
+  try {
+    registration = await workers.register("./sw.js", {
+      updateViaCache: "none",
     });
+  } catch {
+    notice("La instalación sin conexión no está disponible todavía.");
+    return;
+  }
+  let lastCheck = 0;
+  function checkUpdate() {
+    if (
+      document.visibilityState !== "visible" ||
+      !navigator.onLine ||
+      Date.now() - lastCheck < 60000
+    )
+      return;
+    lastCheck = Date.now();
+    registration.update().catch(() => {});
+  }
+  document.addEventListener("visibilitychange", checkUpdate);
+  window.addEventListener("online", checkUpdate);
+  checkUpdate();
 }
