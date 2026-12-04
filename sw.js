@@ -1,5 +1,5 @@
 importScripts("./media.js");
-const CACHE = "gym-duo-v19-pesaje";
+const CACHE = "gym-duo-v20-actualizacion";
 const SHELL = [
   "./",
   "./index.html",
@@ -54,16 +54,19 @@ const videoContent = async (request, response) => {
 };
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) =>
-      cache.addAll(
-        SHELL.map(
-          (path) =>
-            new Request(new URL(path, self.registration.scope), {
-              cache: "reload",
-            }),
+    caches
+      .open(CACHE)
+      .then((cache) =>
+        cache.addAll(
+          SHELL.map(
+            (path) =>
+              new Request(new URL(path, self.registration.scope), {
+                cache: "reload",
+              }),
+          ),
         ),
-      ),
-    ),
+      )
+      .then(() => self.skipWaiting()),
   );
 });
 self.addEventListener("activate", (event) => {

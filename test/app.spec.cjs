@@ -515,7 +515,7 @@ test("browser sync merges both devices and survives an offline write using simul
   }
 });
 
-test("existing service worker upgrades after the old app closes and keeps local records", async ({
+test("existing service worker upgrades while the app stays open and keeps local records", async ({
   page,
   context,
 }) => {
@@ -549,22 +549,19 @@ test("existing service worker upgrades after the old app closes and keeps local 
   await expect(page.getByText("73 kg")).toBeVisible();
   await expect
     .poll(() =>
-      page.evaluate(
-        async () =>
-          (await navigator.serviceWorker.getRegistration())?.waiting?.scriptURL,
-      ),
+      page.evaluate(() => navigator.serviceWorker.controller?.scriptURL),
     )
     .toMatch(/\/sw\.js$/);
-  await page.goto("about:blank");
-  const upgraded = await context.newPage();
-  await upgraded.goto("./");
-  await expect
-    .poll(() =>
-      upgraded.evaluate(() => navigator.serviceWorker.controller?.scriptURL),
-    )
-    .toMatch(/\/sw\.js$/);
-  await expect(upgraded.getByText("73 kg")).toBeVisible();
-  const keys = await upgraded.evaluate(() => caches.keys());
+  await expect(
+    page.getByRole("button", { name: "Actualizar DUO" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Actualizar DUO" }).click();
+  await expect(page.getByText("73 kg")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Actualizar DUO" }),
+  ).toBeHidden();
+  const keys = await page.evaluate(() => caches.keys());
+  expect(keys).toContain("gym-duo-v20-actualizacion");
   expect(keys).toContain("unrelated-cache");
   expect(keys).not.toContain("gym-duo-test-legacy");
 });
