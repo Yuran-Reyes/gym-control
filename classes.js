@@ -250,6 +250,7 @@ async function playExtraClass(index) {
     note.textContent =
       "Si YouTube indica que la clase no está disponible aquí, podés elegir otra o agregar un video del teléfono.";
     body.append(frame, note);
+    $("class-expand").disabled = false;
     return;
   }
   try {
@@ -266,10 +267,14 @@ async function playExtraClass(index) {
     video.playsInline = true;
     video.src = classVideoUrl = URL.createObjectURL(file);
     video.addEventListener("error", () => {
-      if (dialog.open && playback === classPlayback)
+      if (dialog.open && playback === classPlayback) {
         body.textContent = "Este teléfono no admite el formato del video.";
+        $("class-expand").disabled = true;
+        setClassExpanded(false);
+      }
     });
     body.replaceChildren(video);
+    $("class-expand").disabled = false;
   } catch {
     if (dialog.open && playback === classPlayback)
       body.textContent = "No se pudo abrir el archivo guardado.";
@@ -300,8 +305,28 @@ async function removeExtraClass(index) {
   }
 }
 
+function setClassExpanded(expanded) {
+  $("class-player").classList.toggle("class-player-expanded", expanded);
+  const control = $("class-expand");
+  control.setAttribute("aria-pressed", String(expanded));
+  control.textContent = expanded ? "Reducir" : "Pantalla grande";
+}
+
 function setupClassPlayer() {
-  $("class-player").addEventListener("close", () => {
+  const dialog = $("class-player");
+  const control = $("class-expand");
+  control.addEventListener("click", () =>
+    setClassExpanded(!dialog.classList.contains("class-player-expanded")),
+  );
+  dialog.addEventListener("cancel", (event) => {
+    if (!dialog.classList.contains("class-player-expanded")) return;
+    event.preventDefault();
+    setClassExpanded(false);
+    control.focus();
+  });
+  dialog.addEventListener("close", () => {
+    setClassExpanded(false);
+    control.disabled = true;
     classPlayback++;
     $("class-player-content").replaceChildren();
     if (classVideoUrl) URL.revokeObjectURL(classVideoUrl);

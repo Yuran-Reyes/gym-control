@@ -618,7 +618,7 @@ test("existing service worker upgrades while the app stays open and keeps local 
     page.getByRole("button", { name: "Actualizar DUO" }),
   ).toBeHidden();
   const keys = await page.evaluate(() => caches.keys());
-  expect(keys).toContain("gym-duo-v27-rutina");
+  expect(keys).toContain("gym-duo-v28-video-grande");
   expect(keys).toContain("unrelated-cache");
   expect(keys).not.toContain("gym-duo-test-legacy");
 });
@@ -1135,6 +1135,28 @@ test("extra classes play inside DUO and a saved video replays offline", async ({
       .frameLocator("#class-player iframe")
       .getByText("Reproductor de prueba"),
   ).toBeVisible();
+  const large = page.locator("#class-expand");
+  await large.click();
+  await expect(large).toHaveAttribute("aria-pressed", "true");
+  const dimensions = () =>
+    page.locator("#class-player").evaluate((dialog) => ({
+      width: dialog.clientWidth,
+      height: dialog.clientHeight,
+      expectedWidth: innerWidth,
+      expectedHeight: innerHeight,
+    }));
+  let size = await dimensions();
+  expect([size.width, size.height]).toEqual([
+    size.expectedWidth,
+    size.expectedHeight,
+  ]);
+  await page.keyboard.press("Escape");
+  await expect(large).toHaveAttribute("aria-pressed", "false");
+  await expect(
+    page
+      .frameLocator("#class-player iframe")
+      .getByText("Reproductor de prueba"),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Cerrar video" }).click();
   await expect(page.locator("#class-player iframe")).toHaveCount(0);
 
@@ -1182,6 +1204,19 @@ test("extra classes play inside DUO and a saved video replays offline", async ({
   await expect
     .poll(() => video.evaluate((element) => element.currentTime))
     .toBeGreaterThan(0);
+  const original = await video.evaluate((element) => element.src);
+  await large.click();
+  await page.setViewportSize({ width: 800, height: 390 });
+  size = await dimensions();
+  expect([size.width, size.height]).toEqual([
+    size.expectedWidth,
+    size.expectedHeight,
+  ]);
+  await expect(video).toHaveAttribute("src", original);
+  await expect
+    .poll(() => video.evaluate((element) => element.currentTime))
+    .toBeGreaterThan(0);
+  await large.click();
   await page.getByRole("button", { name: "Cerrar video" }).click();
   await profile(page, "Ali");
   await openClasses();
