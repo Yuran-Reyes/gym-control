@@ -55,12 +55,17 @@ En Progreso, el resumen agrupa los últimos 28 días en cuatro semanas consecuti
 
 ## Balanza Bluetooth en Android
 
-En la aplicación Android, abrí **Progreso → Leer balanza Bluetooth**. Permití
-el acceso a dispositivos cercanos (ubicación en Android 8 a 11), subite a la
-balanza Yoda1 y esperá la lectura. Revisá el peso y el perfil antes de tocar
-**Guardar medición**. La app guarda el peso en kg mediante el mismo historial
-y sincronización de las mediciones manuales. En **Coach** podés iniciar sesión
-con tu cuenta de DUO para recuperar tus registros sincronizados.
+En la aplicación Android, abrí **Progreso → Pesarte como** y verificá el nombre
+del perfil. Permití el acceso a dispositivos cercanos (ubicación en Android 8
+a 11) y subite a la balanza Yoda1. El peso estable se registra en kg de forma
+automática. Un peso idéntico para la misma fecha se guarda una sola vez. En
+**Coach** podés iniciar sesión con tu cuenta de DUO para recuperar tus
+registros sincronizados.
+
+En **Progreso → Cuándo pesarte y cómo recordarlo** está el evento de
+calendario recurrente. Importalo una vez y ajustá el horario en el calendario.
+El promedio de los últimos siete días usa un dato por fecha y se compara con
+los siete días anteriores cuando hay registros en ambos períodos.
 
 El lector escucha anuncios BLE de la Yoda1 en primer plano. Usa exclusivamente
 lecturas estables conocidas del [formato OKOK Chipsea C0](https://blescalesync.dev/guide/supported-scales).

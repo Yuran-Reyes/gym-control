@@ -756,7 +756,7 @@ test("session recap appears automatically after saving and compares the same loa
   await expect(recap.getByText(/\+2 reps respecto/)).toBeVisible();
 });
 
-test("Android scale fills weight for confirmation and discards readings after profile switch", async ({
+test("Android scale automatically saves and deduplicates weight and discards readings after profile switch", async ({
   browser,
   baseURL,
 }) => {
@@ -765,6 +765,26 @@ test("Android scale fills weight for confirmation and discards readings after pr
   });
   const page = await context.newPage();
   try {
+    await page.clock.install({ time: new Date("2026-12-04T08:00:00") });
+    await page.addInitScript(() => {
+      if (!localStorage.getItem("gym-duo-v1")) {
+        localStorage.setItem(
+          "gym-duo-v1",
+          JSON.stringify({
+            people: {
+              Yuran: {
+                start: "2026-11-24",
+                logs: [],
+                meals: {},
+                draft: {},
+                measure: [{ date: "2026-11-25", weight: 74.25, waist: 88 }],
+              },
+            },
+            shop: {},
+          }),
+        );
+      }
+    });
     await page.goto(baseURL);
     await page.evaluate(() => {
       window.scaleCommand = (action, id) => {
@@ -772,7 +792,7 @@ test("Android scale fills weight for confirmation and discards readings after pr
       };
     });
     await nav(page, "Progreso");
-    const scan = page.getByRole("button", { name: "Leer balanza Bluetooth" });
+    const scan = page.getByRole("button", { name: /Pesarte como/ });
     const weight = page.getByLabel("Peso (kg)", { exact: true });
     await scan.click();
     const id = await page.evaluate(() => window.lastScaleCommand.id);
@@ -780,14 +800,38 @@ test("Android scale fills weight for confirmation and discards readings after pr
       (request) => receiveScaleReading(request, 73.25, "ok"),
       id,
     );
-    await expect(weight).toHaveValue("73.25");
+    await expect(weight).toHaveValue("");
     await expect(page.locator("#scale-status")).toContainText(
-      "perfil de Yurán",
+      "historial de Yurán",
     );
-    await expect(page.getByText("Aún no hay mediciones.")).toBeVisible();
-    await page.getByRole("button", { name: "Guardar medición" }).click();
-    await expect(page.getByText(/Peso \(kg\) 73\.25/)).toBeVisible();
-
+    const record = page
+      .locator("#measurement-history")
+      .getByText(/Peso \(kg\) 73\.25 · Bluetooth/);
+    await expect(record).toHaveCount(1);
+    await expect(page.locator("#weight-card")).toContainText(
+      "Promedio de 7 días",
+    );
+    await expect(page.locator("#weight-card")).toContainText(
+      "-1 kg frente a los 7 días anteriores",
+    );
+    await expect(page.locator("#measurement-history")).toContainText(
+      "Cintura (cm) 88",
+    );
+    await page.getByText("Cuándo pesarte y cómo recordarlo").click();
+    const reminder = page.getByRole("link", {
+      name: "Descargar recordatorio (.ics)",
+    });
+    const calendar = await context.request.get(
+      new URL(await reminder.getAttribute("href"), baseURL).href,
+    );
+    expect(calendar.ok()).toBeTruthy();
+    expect(await calendar.text()).toContain("RRULE:FREQ=WEEKLY;BYDAY=MO");
+    await scan.click();
+    await page.evaluate(() =>
+      receiveScaleReading(window.lastScaleCommand.id, 73.25, "ok"),
+    );
+    await expect(page.locator("#scale-status")).toContainText("Ya tenés");
+    await expect(record).toHaveCount(1);
     await scan.click();
     const stale = await page.evaluate(() => window.lastScaleCommand.id);
     await profile(page, "Ali");

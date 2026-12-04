@@ -171,6 +171,7 @@ function home() {
       .join("")}</div>
     <progress aria-label="Sesiones de esta semana" max="4" value="${done.size}"></progress>
     <p>${waistTrend()}</p>
+    ${weightDue(person().measure) ? button("Toca pesarte", "go('Progreso')") : ""}
     <div class="line"><span class="muted">Último peso ${latest ? `<strong>${latest.weight} kg</strong>` : "—"}</span>${button("Ver progreso", "go('Progreso')")}</div></section>
     <section class="card today-food"><h2>${meals.length ? "Comidas de hoy" : "Fin de semana"}</h2>
     ${meals.length ? `<dl>${meals.map((meal, index) => `<div>${foodPhoto(meal, true)}<dt>${["Desayuno", "Almuerzo", "Cena"][index]}</dt><dd>${meal.name}</dd></div>`).join("")}</dl>` : "<p>El menú preparado cubre de lunes a viernes.</p>"}
@@ -676,9 +677,9 @@ let scaleRequest;
 function scaleControls() {
   if (!androidScale) return "";
   return `<div>
-    ${button("Leer balanza Bluetooth", "startScaleReading()")}
+    ${button(`Pesarte como ${displayName()}`, "startScaleReading()", true)}
     <button id="scale-cancel" type="button" onclick="cancelScaleReading()" hidden>Cancelar lectura</button>
-    <p id="scale-status" class="muted" role="status">Encendé la balanza y mantenela cerca del teléfono.</p>
+    <p id="scale-status" class="muted" role="status">Subite a la balanza después de iniciar. El peso estable se guarda automáticamente en este perfil.</p>
   </div>`;
 }
 function scaleCommand(action, id) {
@@ -691,7 +692,10 @@ function startScaleReading() {
     id,
     profile: who,
     date: today(),
-    timeout: setTimeout(() => receiveScaleReading(id, 0, "timeout"), 45000),
+    timeout: setTimeout(() => {
+      scaleCommand("cancel", id);
+      receiveScaleReading(id, 0, "timeout");
+    }, 45000),
   };
   $("scale-cancel").hidden = false;
   $("scale-status").textContent =
@@ -721,8 +725,33 @@ function receiveScaleReading(id, kg, status) {
     return;
   }
   if (status === "ok" && Number.isFinite(kg) && kg >= 2 && kg <= 180) {
-    $("measurement-form").elements.weight.value = kg.toFixed(2);
-    message.textContent = `Lectura de ${kg} kg. Tocá Guardar medición para registrarla en el perfil de ${displayName()}.`;
+    const weight = Number(kg.toFixed(2));
+    const entries = person().measure;
+    if (
+      entries.some((entry) => entry.date === date && entry.weight === weight)
+    ) {
+      message.textContent = `Ya tenés ${weight} kg registrados hoy en el perfil de ${displayName()}.`;
+      return;
+    }
+    entries.push({
+      id,
+      date,
+      weight,
+      source: "yoda1",
+      measuredAt: new Date().toISOString(),
+    });
+    if (!save()) {
+      entries.pop();
+      message.textContent =
+        "No se pudo guardar el peso. Podés intentar otra vez.";
+      return;
+    }
+    $("weight-card").outerHTML = weightCard(person());
+    $("measurement-history").innerHTML = measurementHistory(entries);
+    $("progress-summary").innerHTML = recentProgress(person());
+    const confirmation = `${weight} kg guardados en el historial de ${displayName()}.`;
+    $("scale-status").textContent = confirmation;
+    notice("Pesaje guardado.");
     return;
   }
   const messages = {
@@ -737,31 +766,89 @@ function receiveScaleReading(id, kg, status) {
     messages[status] ||
     "No se pudo leer la balanza. Podés ingresar el peso a mano.";
 }
+function weightDue(entries) {
+  const date = today();
+  const last = entries.reduce((latest, item) => {
+    return item.weight > 0 && item.date <= date && item.date > latest
+      ? item.date
+      : latest;
+  }, "");
+  return !last || dayNumber(date) - dayNumber(last) >= 7;
+}
+function weighInCalendar(date) {
+  const nextMonday = new Date((monday(date) + 7) * 86400000)
+    .toISOString()
+    .slice(0, 10)
+    .replaceAll("-", "");
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: "Pesaje semanal en DUO",
+    dates: `${nextMonday}T070000/${nextMonday}T070500`,
+    recur: "RRULE:FREQ=WEEKLY;BYDAY=MO",
+  });
+  return `https://calendar.google.com/calendar/render?${params}`;
+}
+function weightCard(user) {
+  const date = today();
+  const format = new Intl.NumberFormat("es-CR", { maximumFractionDigits: 2 });
+  const weighIns = user.measure
+    .filter((item) => item.weight > 0 && item.date <= date)
+    .slice()
+    .reverse()
+    .sort(
+      (a, b) =>
+        b.date.localeCompare(a.date) ||
+        String(b.measuredAt || "").localeCompare(String(a.measuredAt || "")),
+    );
+  const last = weighIns[0];
+  const [previous, current] = fourWeekSummary(user.measure, [], [], date).slice(
+    -2,
+  );
+  const weeks = current.weight !== null && previous.weight !== null;
+  const delta = weeks
+    ? Number((current.weight - previous.weight).toFixed(2))
+    : null;
+  return `<section id="weight-card" class="card weight-card"><h2>Tu peso</h2>
+    <div class="weight-overview">
+      <div><span class="muted">Último pesaje</span><strong>${last ? `${format.format(last.weight)} kg` : "Sin registro"}</strong>
+        ${last ? `<small>${esc(last.date)}</small>` : ""}</div>
+      <div><span class="muted">Promedio de 7 días</span><strong>${current.weight === null ? "—" : `${format.format(current.weight)} kg`}</strong>
+        ${weeks ? `<small>${delta > 0 ? "+" : ""}${format.format(delta)} kg frente a los 7 días anteriores</small>` : ""}</div>
+    </div>
+    ${scaleControls()}
+    <details><summary>Cuándo pesarte y cómo recordarlo</summary>
+      <p>${weightDue(user.measure) ? "Podés hacer un pesaje esta semana." : "Ya registraste peso en los últimos siete días."} Elegí una mañana por semana, idealmente a la misma hora, antes de desayunar y con ropa similar.</p>
+      <p>Agendá el pesaje para los lunes a las 7 a. m. Al guardarlo en tu calendario, revisá que se repita cada semana y que tenga una alerta.</p>
+      <p><a href="${esc(weighInCalendar(date))}">Abrir en Google Calendar</a></p>
+      <a href="./downloads/recordatorio-pesaje.ics">Descargar recordatorio (.ics)</a>
+    </details>
+  </section>`;
+}
+function measurementHistory(entries) {
+  if (!entries.length) return "<p>Aún no hay mediciones.</p>";
+  return entries
+    .slice()
+    .reverse()
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .map(
+      (item) =>
+        `<p><strong>${esc(item.date)}</strong> · ${measures
+          .filter(([key]) => item[key] > 0)
+          .map(([key, label]) => `${label} ${item[key]}`)
+          .join(" · ")}${item.source === "yoda1" ? " · Bluetooth" : ""}</p>`,
+    )
+    .join("");
+}
 function progress() {
   const user = person();
-  return `<h1>Progreso</h1>${workoutRecap(user)}${recentProgress(user)}<section class="card"><h2>Nueva medición</h2>
-    <form id="measurement-form" onsubmit="measure(event)">${scaleControls()}<div class="grid">${measureFields(measures.slice(0, 2))}</div>
+  return `<h1>Progreso</h1>${weightCard(user)}${workoutRecap(user)}<div id="progress-summary">${recentProgress(user)}</div><section class="card"><h2>Nueva medición</h2>
+    <form id="measurement-form" onsubmit="measure(event)"><div class="grid">${measureFields(measures.slice(0, 2))}</div>
     <details><summary>Otras medidas opcionales</summary>
       <p class="muted">Usá una cinta métrica flexible de costura. Para el brazo, medí el mismo lado a mitad entre hombro y codo, con el brazo relajado y la cinta sin apretar.</p>
       <div class="grid">${measureFields(measures.slice(2))}</div>
     </details>
     <button class="primary">Guardar medición</button></form></section>
-    <section class="card"><h2>Mediciones</h2>${
-      user.measure.length
-        ? user.measure
-            .slice()
-            .reverse()
-            .sort((a, b) => b.date.localeCompare(a.date))
-            .map(
-              (item) =>
-                `<p><strong>${esc(item.date)}</strong> · ${measures
-                  .filter(([key]) => item[key] > 0)
-                  .map(([key, label]) => `${label} ${item[key]}`)
-                  .join(" · ")}</p>`,
-            )
-            .join("")
-        : "<p>Aún no hay mediciones.</p>"
-    }</section>
+    <section class="card"><h2>Historial de mediciones</h2><div id="measurement-history">${measurementHistory(user.measure)}</div></section>
     <section class="card"><h2>Sesiones · ${user.logs.length}</h2>${
       orderedLogs()
         .map(
