@@ -612,7 +612,7 @@ test("existing service worker upgrades while the app stays open and keeps local 
     page.getByRole("button", { name: "Actualizar DUO" }),
   ).toBeHidden();
   const keys = await page.evaluate(() => caches.keys());
-  expect(keys).toContain("gym-duo-v24-calendario");
+  expect(keys).toContain("gym-duo-v25-adaptativa");
   expect(keys).toContain("unrelated-cache");
   expect(keys).not.toContain("gym-duo-test-legacy");
 });
@@ -653,10 +653,13 @@ test("progression cues compare two days, honor fatigue and keep Saturday light",
   await page.goto("./");
   await firstSession(page);
   await expect(page.locator('[data-exercise="chest"]')).toHaveCount(3);
-  await expect(page.locator('[data-exercise="incline"]')).toHaveCount(2);
-  await expect(page.getByText(/Probá el menor incremento/)).toHaveCount(1);
+  await expect(page.locator('[data-exercise="incline"]')).toHaveCount(3);
+  await expect(page.getByText(/Probá el menor incremento/)).toHaveCount(0);
   await expect(
-    page.getByText(/Probá completar las 3 series con 22.05 lb/),
+    page
+      .locator("section.card")
+      .filter({ has: page.locator('[data-exercise="chest"]') })
+      .getByText(/Probá completar las 3 series con 22.05 lb/),
   ).toBeVisible();
   await page.getByRole("button", { name: "Técnica" }).first().click();
   await page.getByText("Historial de este ejercicio").click();
@@ -669,6 +672,7 @@ test("progression cues compare two days, honor fatigue and keep Saturday light",
   await trainingDay(page, 3).click();
   await openPanel(page, "manual-session");
   await expect(page.getByText(/Probá el menor incremento/)).toHaveCount(0);
+  await expect(page.locator("[data-series]")).toHaveCount(8);
   await nav(page, "Coach");
   await page.locator("[name=fatigue]").selectOption("high");
   await page.locator("[name=pain]").selectOption("no");
@@ -924,6 +928,7 @@ test("guided timer records an exercise and keeps its rest separate", async ({
   await page.goto("./");
   await profile(page, "Ali");
   await firstSession(page);
+  await expect(page.locator(".guided")).toContainText("Serie 1 de 3");
   const guided = page.locator("#guided-form");
   await guided.locator('[name="load"]').fill("20");
   await guided.locator('[name="reserve"]').selectOption("3");

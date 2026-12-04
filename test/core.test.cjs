@@ -5,6 +5,7 @@ const { runInNewContext } = require("node:vm");
 const {
   weeklySessions,
   trainingBlock,
+  guidedReps,
   fourWeekSummary,
   sessionComparison,
   validSet,
@@ -231,6 +232,46 @@ test("routine blocks advance after 24 distinct complete training days", () => {
     { index: 0, within: 23 },
   );
   assert.deepEqual(trainingBlock(logs, "2026-12-03"), { index: 1, within: 0 });
+});
+
+test("the block holds after repeated near-failure and rechecks on the next complete day", () => {
+  const logs = Array.from({ length: 25 }, (_, index) => ({
+    date: new Date(Date.UTC(2026, 11, 4 + index)).toISOString().slice(0, 10),
+    day: index % 4,
+    entries: [
+      {
+        id: "chest",
+        sets: Array.from({ length: 3 }, () => ({
+          kg: 12,
+          reps: 9,
+          rir: index >= 20 && index <= 22 ? 1 : 3,
+        })),
+      },
+    ],
+  }));
+  assert.deepEqual(trainingBlock(logs, logs[23].date), {
+    index: 0,
+    within: 24,
+  });
+  assert.deepEqual(trainingBlock(logs, logs[24].date), { index: 1, within: 0 });
+});
+test("guided reps use two same-load days and respect the range and recovery", () => {
+  const target = { min: 8, max: 12, unit: "reps" };
+  const log = (date, kg, reps, rir) => ({
+    date,
+    entries: [{ id: "chest", sets: [{ kg, reps, rir }] }],
+  });
+  const good = [log("2026-12-01", 10, 10, 3), log("2026-12-03", 10, 10, 2)];
+  const reps = (logs, ready = true) =>
+    guidedReps(logs, "chest", 0, 10, target, "2026-12-04", ready);
+  assert.equal(reps(good), 11);
+  assert.equal(reps(good, false), 10);
+  assert.equal(reps([good[0], log("2026-12-03", 10, 9, 1)]), 8);
+  assert.equal(reps([log("2026-12-01", 9, 10, 2), good[1]]), 10);
+  assert.equal(
+    reps([log("2026-12-01", 10, 12, 3), log("2026-12-03", 10, 12, 3)]),
+    12,
+  );
 });
 
 test("four-week summary keeps missing weeks empty and compares actual loaded sets", () => {

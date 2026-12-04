@@ -149,25 +149,75 @@ function fourWeekSummary(measurements, logs, exercises, date) {
   });
 }
 const BLOCK_SESSIONS = 24;
+// Keep the original rotation for blocks that already ended before this release.
+const ADAPTIVE_BLOCKS_FROM = "2026-12-04";
 function trainingBlock(logs, date) {
-  const completed = new Set(
-    logs
-      .filter(
-        (log) =>
-          !log.partial &&
-          validDate(log.date) &&
-          log.date <= date &&
-          Number.isInteger(log.day) &&
-          log.day >= 0 &&
-          log.day < 4 &&
-          log.entries.some((entry) => entry.sets.some(validSet)),
-      )
-      .map((log) => log.date),
-  ).size;
-  return {
-    index: Math.floor(completed / BLOCK_SESSIONS),
-    within: completed % BLOCK_SESSIONS,
-  };
+  const sessions = new Map();
+  for (const log of logs) {
+    if (
+      log.partial ||
+      !validDate(log.date) ||
+      log.date > date ||
+      !Number.isInteger(log.day) ||
+      log.day < 0 ||
+      log.day > 3
+    )
+      continue;
+    const sets = log.entries.flatMap((entry) => entry.sets.filter(validSet));
+    if (!sets.length) continue;
+    const hard =
+      sets.length >= 2 &&
+      sets.filter((set) => set.rir < 2).length * 2 >= sets.length;
+    sessions.set(log.date, hard || sessions.get(log.date) === true);
+  }
+  let index = 0;
+  let within = 0;
+  const recent = [];
+  for (const [sessionDate, hard] of [...sessions].sort(([first], [second]) =>
+    first.localeCompare(second),
+  )) {
+    within++;
+    recent.push(hard);
+    if (recent.length > 4) recent.shift();
+    if (
+      within >= BLOCK_SESSIONS &&
+      (sessionDate < ADAPTIVE_BLOCKS_FROM || recent.filter(Boolean).length < 3)
+    ) {
+      index++;
+      within = 0;
+      recent.length = 0;
+    }
+  }
+  return { index, within };
+}
+function guidedReps(logs, id, index, kg, target, date, canAdvance) {
+  if (target.unit === "segundos") return "";
+  if (!Number.isFinite(kg)) return target.min;
+  const days = new Map();
+  for (const log of logs) {
+    if (log.partial || log.date > date) continue;
+    const set = log.entries.find((entry) => entry.id === id)?.sets[index];
+    if (!validSet(set)) continue;
+    days.set(log.date, set);
+  }
+  const [latest, previous] = [...days]
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([, set]) => set);
+  const sameLoad = (set) => set && Math.abs(set.kg - kg) < 0.01;
+  if (!sameLoad(latest)) return target.min;
+  const stable =
+    canAdvance &&
+    sameLoad(previous) &&
+    latest.rir >= 2 &&
+    previous.rir >= 2 &&
+    latest.reps >= target.min &&
+    previous.reps >= latest.reps;
+  return Math.min(
+    target.max,
+    latest.rir < 2
+      ? Math.min(target.min, latest.reps)
+      : latest.reps + Number(stable),
+  );
 }
 function progression({ profile, id, day, logs, review, date, target, count }) {
   const hold = "Mantené la carga y completá el rango con control.";
@@ -413,6 +463,7 @@ if (typeof module !== "undefined")
     monday,
     weeklySessions,
     trainingBlock,
+    guidedReps,
     fourWeekSummary,
     sessionComparison,
     validSet,
