@@ -885,6 +885,18 @@ test("guided timer records an exercise and keeps its rest separate", async ({
   await page.getByRole("button", { name: "Usar tiempo" }).click();
   await expect(plank.getByRole("spinbutton").nth(1)).toHaveValue("20");
   await expect(page.locator("#timer")).toBeHidden();
+  await nav(page, "Entrenar");
+  await page.getByRole("button", { name: "Abrir sesión" }).nth(2).click();
+  const side = page.locator("section.card").filter({
+    has: page.getByRole("heading", { name: "Plancha lateral", exact: true }),
+  });
+  await side.getByRole("button", { name: "Cronometrar ejercicio" }).click();
+  await page.clock.fastForward(16000);
+  await page.getByRole("button", { name: "Iniciar segundo lado" }).click();
+  await expect(page.locator("#timerStatus")).toContainText("Segundo lado");
+  await page.clock.fastForward(20000);
+  await page.getByRole("button", { name: "Usar tiempo" }).click();
+  await expect(side.getByRole("spinbutton").nth(1)).toHaveValue("16");
 });
 
 test("cord measurement saves a labelled estimate and update control is available", async ({
@@ -893,6 +905,10 @@ test("cord measurement saves a labelled estimate and update control is available
   await page.goto("./");
   await nav(page, "Progreso");
   await page.getByText("Medirte sin cinta").click();
+  await page.getByLabel("Ancho de la regla en pantalla").press("End");
+  expect(
+    await page.locator("#card-ruler").evaluate((ruler) => ruler.style.width),
+  ).toBe("310px");
   await page.getByLabel("Lados cortos completos").fill("15");
   await page.getByLabel("Sobrante (cm)").fill("2");
   await page.getByRole("button", { name: "Guardar medida aproximada" }).click();
