@@ -656,7 +656,10 @@ test("progression cues compare two days, honor fatigue and keep Saturday light",
   await expect(page.locator('[data-exercise="incline"]')).toHaveCount(3);
   await expect(page.getByText(/Probá el menor incremento/)).toHaveCount(0);
   await expect(
-    page.getByText(/Probá completar las 3 series con 22.05 lb/),
+    page
+      .locator("section.card")
+      .filter({ has: page.locator('[data-exercise="chest"]') })
+      .getByText(/Probá completar las 3 series con 22.05 lb/),
   ).toBeVisible();
   await page.getByRole("button", { name: "Técnica" }).first().click();
   await page.getByText("Historial de este ejercicio").click();
