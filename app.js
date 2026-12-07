@@ -120,6 +120,11 @@ function workout(index) {
   const saved = person().draftBlocks?.[index];
   const block =
     Number.isSafeInteger(saved) && saved >= 0 ? saved : currentBlock().index;
+  if (
+    who === "Yuran" &&
+    (saved == null || person().goalPlanDrafts?.[index] === true)
+  )
+    return yuranGoalPlans[block % 2][index];
   return (block % 2 ? alternatePlans : plans)[who][index];
 }
 function workoutFocus(index) {
@@ -388,6 +393,20 @@ function openDay(index) {
   day = index;
   go("Sesión");
 }
+function workoutTarget(id) {
+  const target = prescription(id);
+  if (
+    who !== "Yuran" ||
+    (person().draftBlocks?.[day] != null &&
+      person().goalPlanDrafts?.[day] !== true)
+  )
+    return target;
+  if (id === "crunchfloor") return { min: 10, max: 15, unit: "reps", rest: 60 };
+  if (id === "wristcurl") return { min: 12, max: 20, unit: "reps", rest: 60 };
+  if (day !== 3 && id === workout(day)[1][0])
+    return { ...target, min: 6, max: 10, rest: 150 };
+  return target;
+}
 function setCount(id) {
   const user = person();
   const review = user.review;
@@ -458,12 +477,16 @@ function guidedSession(ids) {
       (i) => !readDraft(id, i)?.complete,
     );
     if (index === undefined) continue;
-    const target = prescription(id);
+    const target = workoutTarget(id);
     const timed = target.unit === "segundos";
     const draft = readDraft(id, index);
     const last = previousExercise(id)?.sets[index];
     const previousSet = readDraft(id, index - 1);
-    const kg = draft?.kg ?? previousSet?.kg ?? last?.kg ?? (timed ? 0 : null);
+    const kg =
+      draft?.kg ??
+      previousSet?.kg ??
+      last?.kg ??
+      (timed || id === "crunchfloor" ? 0 : null);
     const reserve = draft?.rir ?? previousSet?.rir;
     const light = who === "Yuran" && day === 3;
     const suggestedReps = guidedReps(
@@ -509,7 +532,7 @@ function saveGuided(event, id, index) {
   };
   if (!validSet(set)) return;
   Object.assign(draftSlot(id, index), set);
-  startRest(prescription(id).rest);
+  startRest(workoutTarget(id).rest);
   render();
 }
 function session() {
@@ -527,7 +550,7 @@ function session() {
         const option = Object.hasOwn(benchOptions, planned)
           ? benchOptions[planned]
           : null;
-        const target = prescription(id),
+        const target = workoutTarget(id),
           draft = user.draft[`${day}-${id}`] || [];
         const previous = previousExercise(id);
         const advice = progression({
@@ -584,7 +607,11 @@ function draftSlot(id, index) {
   const user = person();
   const count = setCount(id);
   const counts = (user.draftCounts ??= {});
-  (user.draftBlocks ??= {})[day] ??= currentBlock().index;
+  const blocks = (user.draftBlocks ??= {});
+  if (blocks[day] == null) {
+    blocks[day] = currentBlock().index;
+    if (who === "Yuran") (user.goalPlanDrafts ??= {})[day] = true;
+  }
   if (!Number.isInteger(counts[day])) (counts[day] ??= {})[id] = count;
   const sets = (user.draft[`${day}-${id}`] ??= []);
   sets[index] ??= {};
@@ -609,7 +636,7 @@ function completeSet(id, index, control) {
   set.complete = !set.complete;
   control.setAttribute("aria-pressed", String(set.complete));
   save();
-  if (set.complete) startRest(prescription(id).rest);
+  if (set.complete) startRest(workoutTarget(id).rest);
   render();
 }
 function finish(partial = false) {
@@ -649,6 +676,7 @@ function finish(partial = false) {
   for (const { id } of entries) delete user.draft[`${day}-${id}`];
   if (user.draftCounts) delete user.draftCounts[day];
   if (user.draftBlocks) delete user.draftBlocks[day];
+  if (user.goalPlanDrafts) delete user.goalPlanDrafts[day];
   delete user.timer;
   if (save()) notice("Sesión guardada.");
   go("Progreso");
@@ -900,6 +928,7 @@ function recentProgress(user) {
       )
       .join("")}</tr></thead>
     <tbody>${rows.join("")}</tbody></table></div>
+    ${who === "Yuran" ? "<p>Para tu meta de cintura, compará la tendencia de peso y medidas con la fuerza a la misma carga. El trabajo de abdomen fortalece esa zona; la reducción de grasa es general.</p>" : ""}
     <h3>Ejercicios principales</h3>
     <p class="muted">Serie con más carga de cada semana. Las fechas indican el inicio de cada semana del resumen.</p>
     ${
