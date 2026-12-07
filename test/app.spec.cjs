@@ -618,7 +618,7 @@ test("existing service worker upgrades while the app stays open and keeps local 
     page.getByRole("button", { name: "Actualizar DUO" }),
   ).toBeHidden();
   const keys = await page.evaluate(() => caches.keys());
-  expect(keys).toContain("gym-duo-v29-semana");
+  expect(keys).toContain("gym-duo-v30-pierna");
   expect(keys).toContain("unrelated-cache");
   expect(keys).not.toContain("gym-duo-test-legacy");
 });
@@ -1285,4 +1285,23 @@ test("a weekly swap needs approval, survives reload and keeps the session identi
     "data-training-day",
     "0",
   );
+});
+
+test("leg options are informational and only appear for Yurán", async ({
+  page,
+}) => {
+  await page.goto("./");
+  await nav(page, "Entrenar");
+  await openPanel(page, "leg-options");
+  const options = page.locator("#leg-options");
+  for (const name of [
+    "Extensión de rodilla con rodillo",
+    "Curl femoral con rodillo",
+    "Elevación de talones sentado en la banca",
+  ])
+    await expect(options.getByText(name, { exact: true })).toBeVisible();
+  await expect(options.locator("input, button")).toHaveCount(0);
+  await profile(page, "Ali");
+  await nav(page, "Entrenar");
+  await expect(options).toHaveCount(0);
 });
