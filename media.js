@@ -1,6 +1,8 @@
 const MEDIA = {
   hipthrust: "Barbell_Hip_Thrust",
   legextension: "Leg_Extensions",
+  benchhamcurl: "Lying_Leg_Curls",
+  seatedcalf: "Dumbbell_Seated_One-Leg_Calf_Raise",
   split: "Dumbbell_Lunges",
   pullover: "Bent-Arm_Dumbbell_Pullover",
   chest: "Dumbbell_Bench_Press",

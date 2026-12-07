@@ -618,7 +618,7 @@ test("existing service worker upgrades while the app stays open and keeps local 
     page.getByRole("button", { name: "Actualizar DUO" }),
   ).toBeHidden();
   const keys = await page.evaluate(() => caches.keys());
-  expect(keys).toContain("gym-duo-v31-rutina-pierna");
+  expect(keys).toContain("gym-duo-v32-tecnica-pierna");
   expect(keys).toContain("unrelated-cache");
   expect(keys).not.toContain("gym-duo-test-legacy");
 });
@@ -1306,6 +1306,20 @@ test("Yurán can open and record the Friday leg routine without prescribed sets"
     const card = page
       .locator("section.card")
       .filter({ has: page.getByRole("heading", { name, exact: true }) });
+    await card.getByRole("button", { name: "Técnica" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(
+      dialog.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+    const video = dialog.locator("video");
+    await video.evaluate(async (element) => {
+      element.muted = true;
+      await element.play();
+    });
+    await expect
+      .poll(() => video.evaluate((element) => element.currentTime))
+      .toBeGreaterThan(0);
+    await dialog.getByRole("button", { name: "Cerrar" }).click();
     await expect(card.getByLabel("Carga hecha (lb)")).toHaveValue("");
     await expect(card.getByLabel("Reps hechas")).toHaveValue("");
     await card.getByLabel("Carga hecha (lb)").fill("0");

@@ -313,7 +313,7 @@ function legSession() {
     ${Object.entries(legExercises)
       .map(([id, title]) => {
         const entries = (user.draft[`4-${id}`] || []).filter(validSet);
-        return `<section class="card"><h2>${title}</h2>
+        return `<section class="card"><div class="line exercise-title"><h2>${title}</h2>${button("Técnica", `tech('${id}')`)}</div>
         ${entries.map((set, index) => `<p>Serie ${index + 1} · ${lb(set.kg)} lb × ${set.reps} reps</p>`).join("")}
         <form onsubmit="recordLegSet(event, '${id}')">
           <div class="grid">
@@ -654,28 +654,28 @@ function finish(partial = false) {
   go("Progreso");
 }
 function tech(id) {
+  const legReference = page === "Pierna" && Object.hasOwn(legExercises, id);
   const exercise = E[id];
+  const title = legReference ? legExercises[id] : exercise[0];
+  const unit = legReference ? "reps" : prescription(id).unit;
   const source = MEDIA[id];
   const history = orderedLogs()
     .flatMap((log) =>
       log.entries
-        .filter((entry) => entry.id === id)
+        .filter((entry) => entry.id === id && (!legReference || log.day === 4))
         .map((entry) => ({
           date: log.date,
           result: entry.sets
-            .map(
-              (set) =>
-                `${lb(set.kg)} lb × ${set.reps} ${prescription(id).unit}`,
-            )
+            .map((set) => `${lb(set.kg)} lb × ${set.reps} ${unit}`)
             .join(" / "),
         })),
     )
     .slice(0, 8);
   $("modal").innerHTML =
-    `<div class="line"><h2>${exercise[0]}</h2>${button("Cerrar", "closeTechnique()")}</div>
+    `<div class="line"><h2>${title}</h2>${button("Cerrar", "closeTechnique()")}</div>
     ${
       source
-        ? `<video controls playsinline preload="metadata" loop poster="assets/demo/${id}.jpg" aria-label="Secuencia fotográfica de ${exercise[0]}">
+        ? `<video controls playsinline preload="metadata" loop poster="assets/demo/${id}.jpg" aria-label="Secuencia fotográfica de ${title}">
       <source src="assets/demo/${id}.webm" type="video/webm">
       <source src="assets/demo/${id}.mp4" type="video/mp4">
       <p>Tu navegador no pudo reproducir la secuencia. <a href="assets/demo/${id}.jpg">Ver la fotografía</a>.</p>
@@ -683,9 +683,13 @@ function tech(id) {
     <p class="muted">Secuencia de posiciones. ${DEMO_NOTES[id] || ""}</p>`
         : ""
     }
-    <ol>${exercise[3].map((step) => `<li>${step}</li>`).join("")}</ol>
+    ${
+      legReference
+        ? `<p>Las fotos muestran el movimiento con equipo de referencia. Para el rodillo, verificá la posición admitida por el manual de tu banca. El recorrido y el peso de las fotos son ilustrativos; usá la pauta que te dieron.</p>`
+        : `<ol>${exercise[3].map((step) => `<li>${step}</li>`).join("")}</ol>
     <p><strong>Clave</strong> · ${exercise[4]}</p><p><strong>Evitar</strong> · ${exercise[5]}</p>
-    <p><strong>Alternativa</strong> · ${ALTERNATIVES[id] || "Reducí el recorrido dentro de un rango cómodo."}</p>
+    <p><strong>Alternativa</strong> · ${ALTERNATIVES[id] || "Reducí el recorrido dentro de un rango cómodo."}</p>`
+    }
     ${
       history.length
         ? `<details><summary>Historial de este ejercicio</summary>${history
