@@ -92,13 +92,14 @@ function render() {
   $("nav").innerHTML = tabs
     .map(
       (name) =>
-        `<button ${page === name || (["Sesión", "Clases"].includes(page) && name === "Entrenar") ? 'aria-current="page"' : ""} onclick="go('${name}')">${name}</button>`,
+        `<button ${page === name || (["Sesión", "Pierna", "Clases"].includes(page) && name === "Entrenar") ? 'aria-current="page"' : ""} onclick="go('${name}')">${name}</button>`,
     )
     .join("");
   const views = {
     Inicio: home,
     Entrenar: training,
     Sesión: session,
+    Pierna: legSession,
     Clases: classLibrary,
     Comidas: food,
     Progreso: progress,
@@ -160,14 +161,21 @@ function home() {
     ? upcomingDay
     : 7 + sessionDays[0];
   const upcomingDate = isoDay(monday(date) + upcomingOffset);
+  const legToday =
+    who === "Yuran" &&
+    weekday === 4 &&
+    slot < 0 &&
+    !person().logs.some((log) => log.day === 4 && log.date === date);
   const status =
     draft >= 0
       ? "Tenés una sesión en curso"
-      : slot < 0
-        ? "Día de descanso"
-        : done.has(slot)
-          ? "Entrenamiento de hoy registrado"
-          : "Entrenamiento de hoy";
+      : legToday
+        ? "Rutina complementaria de pierna"
+        : slot < 0
+          ? "Día de descanso"
+          : done.has(slot)
+            ? "Entrenamiento de hoy registrado"
+            : "Entrenamiento de hoy";
   const meals = isMealPrepDay(date)
     ? nutritionDay(cycleIndex(date, state.menuStart), who).meals
     : [];
@@ -178,7 +186,19 @@ function home() {
         ? `<h2>${workout(next)[0]}</h2>`
         : `<p class="today-next">Próxima sesión <strong>${calendar[upcomingOffset % 7]} ${Number(upcomingDate.slice(8))}</strong></p>`
     }
-    ${button(draft >= 0 ? "Retomar sesión" : next >= 0 ? "Entrenar ahora" : "Ver semana", next >= 0 ? `openDay(${next})` : "go('Entrenar')", true)}</div>
+    ${
+      legToday && draft < 0
+        ? button("Abrir rutina de pierna", "go('Pierna')", true)
+        : button(
+            draft >= 0
+              ? "Retomar sesión"
+              : next >= 0
+                ? "Entrenar ahora"
+                : "Ver semana",
+            next >= 0 ? `openDay(${next})` : "go('Entrenar')",
+            true,
+          )
+    }</div>
     <img src="${who === "Ali" ? "assets/ali-dashboard.jpg" : "assets/demo/chest.jpg"}" alt="" width="420" height="270"></section>
     ${
       move
@@ -254,9 +274,11 @@ function training() {
   const dayCard = (index) => {
     const name = calendar[index];
     const slot = schedule.indexOf(index);
+    const legDay = who === "Yuran" && index === 4;
     return `<div class="card" data-training-day="${slot}" ${weekday === index ? 'aria-current="date"' : ""}><small>${name}${weekday === index ? " · Hoy" : ""}</small>
-        <h2>${slot < 0 ? "Descanso" : workout(slot)[0]}</h2>
-        ${slot < 0 ? "" : `<p>${done.has(slot) ? "Registrada esta semana" : `${workout(slot)[1].length} ejercicios`}</p>${button("Abrir sesión", `openDay(${slot})`, true)}`}</div>`;
+        <h2>${slot < 0 ? (legDay ? "Rutina de pierna" : "Descanso") : workout(slot)[0]}</h2>
+        ${slot < 0 ? "" : `<p>${done.has(slot) ? "Registrada esta semana" : `${workout(slot)[1].length} ejercicios`}</p>${button("Abrir sesión", `openDay(${slot})`, true)}`}
+        ${legDay ? button("Abrir rutina de pierna", "go('Pierna')", slot < 0) : ""}</div>`;
   };
   return `<div class="line training-heading"><h1>Tu entrenamiento</h1>${button("Clases extra", "go('Clases')")}</div><p class="muted">Cuatro sesiones por semana · ${loggedSets} series registradas esta semana</p>
     <div class="schedule">${dayCard(weekday)}</div>
@@ -267,19 +289,6 @@ function training() {
         .map(dayCard)
         .join("")}</div>
     </details>
-    ${
-      who === "Yuran"
-        ? `<details id="leg-options" class="card" data-panel>
-      <summary>Opciones de pierna</summary>
-      <ul>
-        <li><strong>Extensión de rodilla con rodillo</strong> · Cuádriceps.</li>
-        <li><strong>Curl femoral con rodillo</strong> · Parte de atrás del muslo.</li>
-        <li><strong>Elevación de talones sentado en la banca</strong> · Pantorrilla.</li>
-      </ul>
-      <p>Usá el rodillo solo en las posiciones que admite el manual de la banca. Aplicá la pauta que te dieron para cada movimiento. DUO no asigna series, repeticiones ni carga a estas opciones.</p>
-    </details>`
-        : ""
-    }
     <details id="training-plan" class="card" data-panel><summary>Plan y recuperación</summary>
       <h2>Bloque ${block.index + 1}</h2>
       <p>${
@@ -291,6 +300,89 @@ function training() {
       <p>La base es de 3 series por ejercicio. Los borradores conservan sus series registradas. Con fatiga alta, la próxima sesión empieza con 2${who === "Yuran" ? ", igual que el sábado ligero" : ""}.</p>
       ${recovery()}
     </details>`;
+}
+const legExercises = {
+  legextension: "Extensión de rodilla con rodillo",
+  benchhamcurl: "Curl femoral con rodillo",
+  seatedcalf: "Elevación de talones sentado en la banca",
+};
+function legSession() {
+  const user = person();
+  return `${button("Volver", "go('Entrenar')")}<h1>Rutina de pierna</h1>
+    <p>Registrá las series que ya hiciste según la pauta que te dieron. Usá el rodillo solo en las posiciones admitidas por el manual de tu banca.</p>
+    ${Object.entries(legExercises)
+      .map(([id, title]) => {
+        const entries = (user.draft[`4-${id}`] || []).filter(validSet);
+        return `<section class="card"><h2>${title}</h2>
+        ${entries.map((set, index) => `<p>Serie ${index + 1} · ${lb(set.kg)} lb × ${set.reps} reps</p>`).join("")}
+        <form onsubmit="recordLegSet(event, '${id}')">
+          <div class="grid">
+            <label>Carga hecha (lb)<input name="load" type="number" min="0" step="any" inputmode="decimal" required></label>
+            <label>Reps hechas<input name="reps" type="number" min="1" max="1000" inputmode="numeric" required></label>
+            <label>Reps en reserva<input name="rir" type="number" min="0" max="10" inputmode="numeric" required></label>
+          </div>
+          <button>Registrar serie</button>
+          ${entries.length ? button("Quitar última serie", `removeLegSet('${id}')`) : ""}
+        </form>
+      </section>`;
+      })
+      .join("")}
+    ${button("Guardar rutina de pierna", "finishLegSession()", true)}`;
+}
+function recordLegSet(event, id) {
+  event.preventDefault();
+  if (who !== "Yuran" || page !== "Pierna" || !Object.hasOwn(legExercises, id))
+    return;
+  const data = new FormData(event.target);
+  const set = {
+    kg: Number(data.get("load")) / LB_PER_KG,
+    reps: Number(data.get("reps")),
+    rir: Number(data.get("rir")),
+  };
+  if (!validSet(set)) return;
+  const sets = (person().draft[`4-${id}`] ??= []);
+  sets.push(set);
+  if (!save()) {
+    sets.pop();
+    return;
+  }
+  render();
+}
+function removeLegSet(id) {
+  if (who !== "Yuran" || page !== "Pierna" || !Object.hasOwn(legExercises, id))
+    return;
+  const sets = person().draft[`4-${id}`];
+  if (!sets?.length) return;
+  const last = sets.pop();
+  if (!save()) {
+    sets.push(last);
+    return;
+  }
+  render();
+}
+function finishLegSession() {
+  if (who !== "Yuran" || page !== "Pierna") return;
+  const user = person();
+  const keys = Object.keys(legExercises).map((id) => `4-${id}`);
+  const entries = keys
+    .map((key) => ({
+      id: key.slice(2),
+      sets: (user.draft[key] || []).filter(validSet),
+    }))
+    .filter((entry) => entry.sets.length);
+  if (!entries.length)
+    return notice("Registrá al menos una serie que hayas hecho.");
+  const before = { ...user.draft };
+  user.logs.push({ id: crypto.randomUUID(), date: today(), day: 4, entries });
+  for (const key of keys) delete user.draft[key];
+  if (!save()) {
+    user.logs.pop();
+    user.draft = before;
+    return;
+  }
+  go("Inicio");
+  $("session-history").open = true;
+  notice("Rutina de pierna guardada.");
 }
 function openDay(index) {
   day = index;
@@ -829,7 +921,9 @@ function recentProgress(user) {
     }</section>`;
 }
 function workoutRecap(user) {
-  const log = orderedLogs().find((item) => item.date === today());
+  const log = orderedLogs().find(
+    (item) => item.date === today() && item.day !== 4,
+  );
   if (!log) return "";
   const comparisons = sessionComparison(log, user.logs, who).filter((item) =>
     Object.hasOwn(E, item.id),
@@ -1047,12 +1141,12 @@ function sessionHistory(weeklyCount) {
       .map(
         (
           log,
-        ) => `<details><summary>${esc(log.date)} · Día ${log.day + 1}${log.partial ? " · Parcial" : ""}</summary>
+        ) => `<details><summary>${esc(log.date)} · ${log.day === 4 ? "Rutina de pierna" : `Día ${log.day + 1}`}${log.partial ? " · Parcial" : ""}</summary>
       ${log.entries
         .map(
           (
             entry,
-          ) => `<p><strong>${esc(Object.hasOwn(E, entry.id) ? E[entry.id][0] : entry.id)}</strong><br>
+          ) => `<p><strong>${esc(log.day === 4 && Object.hasOwn(legExercises, entry.id) ? legExercises[entry.id] : Object.hasOwn(E, entry.id) ? E[entry.id][0] : entry.id)}</strong><br>
       ${entry.sets.map((set) => `${lb(set.kg)} lb × ${set.reps} ${Object.hasOwn(E, entry.id) ? prescription(entry.id).unit : "reps"} · reserva ${set.rir}`).join("<br>")}</p>`,
         )
         .join("")}
@@ -1441,7 +1535,7 @@ function setupGestures() {
       if (Math.abs(dx) >= 72 && Math.abs(dx) > Math.abs(dy) * 1.6) {
         if (formChanged || scaleRequest) return;
         const position = tabs.indexOf(
-          ["Sesión", "Clases"].includes(page) ? "Entrenar" : page,
+          ["Sesión", "Pierna", "Clases"].includes(page) ? "Entrenar" : page,
         );
         const next = tabs[position + (dx > 0 ? -1 : 1)];
         if (next) go(next, dx < 0 ? 1 : -1);
