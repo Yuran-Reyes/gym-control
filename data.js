@@ -630,3 +630,49 @@ const alternatePlans = {
     ],
   ],
 };
+
+Object.assign(E, {
+  crunchfloor: [
+    "Crunch en el piso",
+    "Abdomen",
+    "assets/demo/crunchfloor.jpg",
+    [
+      "Acostate boca arriba con las piernas apoyadas en una posición cómoda.",
+      "Exhalá mientras levantás apenas los hombros. Bajá con control.",
+    ],
+    "Pensá en acercar las costillas a la pelvis.",
+    "Evitar tirar del cuello o usar impulso.",
+  ],
+  wristcurl: [
+    "Extensión de muñeca con mancuerna",
+    "Antebrazo",
+    "assets/demo/wristcurl.jpg",
+    [
+      "Sentate y apoyá el antebrazo con la palma hacia abajo y la muñeca libre.",
+      "Mové la muñeca hacia arriba, y regresá con control.",
+    ],
+    "El antebrazo se mantiene apoyado.",
+    "Evitar balancear el codo o girar el antebrazo.",
+  ],
+});
+// Older drafts use the exercise order that was active when they were started.
+const yuranGoalPlans = [
+  [
+    ["Pecho y tríceps", ["chest", "incline", "lyingtri", "crunchfloor"]],
+    ["Espalda y bíceps", ["drow", "pullover", "hammer", "wristcurl"]],
+    [
+      "Hombros y espalda alta",
+      ["seatedpress", "drow", "seatedlateral", "rear"],
+    ],
+    [
+      "Torso complementario ligero",
+      ["closepress", "seatedcurl", "wristcurl", "crunchfloor"],
+    ],
+  ],
+  [
+    ["Press y tríceps", ["closepress", "incline", "lyingtri", "crunchfloor"]],
+    ["Espalda y brazos", ["drow", "bandpull", "preacher", "wristcurl"]],
+    ["Hombros y remo", ["seatedpress", "drow", "seatedlateral", "rear"]],
+    ["Torso ligero", ["chest", "hammer", "wristcurl", "crunchfloor"]],
+  ],
+];

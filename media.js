@@ -1,4 +1,6 @@
 const MEDIA = {
+  crunchfloor: "Crunches",
+  wristcurl: "Palms-Down_Dumbbell_Wrist_Curl_Over_A_Bench",
   hipthrust: "Barbell_Hip_Thrust",
   legextension: "Leg_Extensions",
   benchhamcurl: "Lying_Leg_Curls",

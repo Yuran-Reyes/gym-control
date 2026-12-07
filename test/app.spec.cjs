@@ -81,14 +81,14 @@ test("mobile navigation, schedule, separate drafts, full workout and timer contr
     await fields.nth(2).fill("2");
   }
   await series.first().getByRole("button").click();
-  await expect(page.locator("#clock")).toHaveText("02:00");
+  await expect(page.locator("#clock")).toHaveText("02:30");
   await page.getByRole("button", { name: "Pausar" }).click();
   await page.clock.fastForward(180000);
-  await expect(page.locator("#clock")).toHaveText("02:00");
-  await page.getByRole("button", { name: "+30 s" }).click();
   await expect(page.locator("#clock")).toHaveText("02:30");
+  await page.getByRole("button", { name: "+30 s" }).click();
+  await expect(page.locator("#clock")).toHaveText("03:00");
   await page.getByRole("button", { name: "Continuar" }).click();
-  await page.clock.fastForward(151000);
+  await page.clock.fastForward(181000);
   await expect(page.locator("#timerStatus")).toHaveText("Descanso terminado");
   await page.locator("#timer").getByRole("button", { name: "Cerrar" }).click();
   await profile(page, "Ali");
@@ -365,7 +365,9 @@ test("video playback for every active exercise, offline reload and service worke
       .getByRole("button", { name: "Cerrar" })
       .click();
   }
-  expect(played.size).toBe(22);
+  expect(played.size).toBe(24);
+  expect(played.has("Crunch en el piso")).toBe(true);
+  expect(played.has("Extensión de muñeca con mancuerna")).toBe(true);
   await page.reload();
   await firstSession(page);
   await expect(page.getByLabel("Trabajo de cuádriceps")).toHaveValue(
@@ -618,7 +620,7 @@ test("existing service worker upgrades while the app stays open and keeps local 
     page.getByRole("button", { name: "Actualizar DUO" }),
   ).toBeHidden();
   const keys = await page.evaluate(() => caches.keys());
-  expect(keys).toContain("gym-duo-v32-tecnica-pierna");
+  expect(keys).toContain("gym-duo-v33-metas-yuran");
   expect(keys).toContain("unrelated-cache");
   expect(keys).not.toContain("gym-duo-test-legacy");
 });
@@ -658,6 +660,8 @@ test("progression cues compare two days, honor fatigue and keep Saturday light",
   });
   await page.goto("./");
   await firstSession(page);
+  await expect(page.locator(".guided")).toContainText("6–10 reps");
+  await expect(page.locator('[data-exercise="crunchfloor"]')).toHaveCount(3);
   await expect(page.locator('[data-exercise="chest"]')).toHaveCount(3);
   await expect(page.locator('[data-exercise="incline"]')).toHaveCount(3);
   await expect(page.getByText(/Probá el menor incremento/)).toHaveCount(0);
@@ -678,6 +682,7 @@ test("progression cues compare two days, honor fatigue and keep Saturday light",
   await openTrainingDay(page, 3);
   await openPanel(page, "manual-session");
   await expect(page.getByText(/Probá el menor incremento/)).toHaveCount(0);
+  await expect(page.locator('[data-exercise="wristcurl"]')).toHaveCount(2);
   await expect(page.locator("[data-series]")).toHaveCount(8);
   await nav(page, "Coach");
   await page.locator("[name=fatigue]").selectOption("high");
@@ -685,7 +690,7 @@ test("progression cues compare two days, honor fatigue and keep Saturday light",
   await page.locator("[name=ready]").selectOption("yes");
   await page.getByRole("button", { name: "Guardar evaluación" }).click();
   await firstSession(page);
-  await expect(page.getByText(/Evitá aumentar la carga/)).toHaveCount(4);
+  await expect(page.getByText(/Evitá aumentar la carga/)).toHaveCount(3);
   await expect(page.locator('[data-exercise="chest"]')).toHaveCount(2);
 });
 
