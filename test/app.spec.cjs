@@ -365,7 +365,9 @@ test("video playback for every active exercise, offline reload and service worke
       .getByRole("button", { name: "Cerrar" })
       .click();
   }
-  expect(played.size).toBe(22);
+  expect(played.size).toBe(24);
+  expect(played.has("Crunch en el piso")).toBe(true);
+  expect(played.has("Extensión de muñeca con mancuerna")).toBe(true);
   await page.reload();
   await firstSession(page);
   await expect(page.getByLabel("Trabajo de cuádriceps")).toHaveValue(
