@@ -267,6 +267,19 @@ function training() {
         .map(dayCard)
         .join("")}</div>
     </details>
+    ${
+      who === "Yuran"
+        ? `<details id="leg-options" class="card" data-panel>
+      <summary>Opciones de pierna</summary>
+      <ul>
+        <li><strong>Extensión de rodilla con rodillo</strong> · Cuádriceps.</li>
+        <li><strong>Curl femoral con rodillo</strong> · Parte de atrás del muslo.</li>
+        <li><strong>Elevación de talones sentado en la banca</strong> · Pantorrilla.</li>
+      </ul>
+      <p>Usá el rodillo solo en las posiciones que admite el manual de la banca. Aplicá la pauta que te dieron para cada movimiento. DUO no asigna series, repeticiones ni carga a estas opciones.</p>
+    </details>`
+        : ""
+    }
     <details id="training-plan" class="card" data-panel><summary>Plan y recuperación</summary>
       <h2>Bloque ${block.index + 1}</h2>
       <p>${
