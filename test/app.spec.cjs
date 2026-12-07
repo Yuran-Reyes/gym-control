@@ -55,7 +55,7 @@ test("mobile navigation, schedule, separate drafts, full workout and timer contr
   await openPanel(page, "training-week");
   await expect(
     page.getByRole("heading", { name: "Descanso", exact: true }),
-  ).toHaveCount(3);
+  ).toHaveCount(2);
   await expect(page.getByRole("button", { name: "Abrir sesión" })).toHaveCount(
     4,
   );
@@ -618,7 +618,7 @@ test("existing service worker upgrades while the app stays open and keeps local 
     page.getByRole("button", { name: "Actualizar DUO" }),
   ).toBeHidden();
   const keys = await page.evaluate(() => caches.keys());
-  expect(keys).toContain("gym-duo-v30-pierna");
+  expect(keys).toContain("gym-duo-v31-rutina-pierna");
   expect(keys).toContain("unrelated-cache");
   expect(keys).not.toContain("gym-duo-test-legacy");
 });
@@ -1021,7 +1021,7 @@ test("clean mobile views hide secondary controls and retain old cord measurement
   ).toBeHidden();
 });
 
-test("mobile gestures navigate, refresh and put Friday rest first", async ({
+test("mobile gestures navigate, refresh and put the current Friday first", async ({
   browser,
   browserName,
   baseURL,
@@ -1063,7 +1063,7 @@ test("mobile gestures navigate, refresh and put Friday rest first", async ({
     };
     await swipe(285, 78, -170, 0);
     const todayCard = page.locator(".schedule > .card").first();
-    await expect(todayCard).toHaveText(/Viernes · Hoy.*Descanso/s);
+    await expect(todayCard).toHaveText(/Viernes · Hoy.*Rutina de pierna/s);
     await expect(page.locator("#training-week")).not.toHaveAttribute(
       "open",
       "",
@@ -1287,21 +1287,48 @@ test("a weekly swap needs approval, survives reload and keeps the session identi
   );
 });
 
-test("leg options are informational and only appear for Yurán", async ({
+test("Yurán can open and record the Friday leg routine without prescribed sets", async ({
   page,
 }) => {
+  await page.clock.install({ time: new Date("2026-12-04T12:00:00") });
   await page.goto("./");
   await nav(page, "Entrenar");
-  await openPanel(page, "leg-options");
-  const options = page.locator("#leg-options");
-  for (const name of [
+  await expect(page.locator('.schedule [aria-current="date"]')).toContainText(
+    "Rutina de pierna",
+  );
+  await page.getByRole("button", { name: "Abrir rutina de pierna" }).click();
+  const names = [
     "Extensión de rodilla con rodillo",
     "Curl femoral con rodillo",
     "Elevación de talones sentado en la banca",
-  ])
-    await expect(options.getByText(name, { exact: true })).toBeVisible();
-  await expect(options.locator("input, button")).toHaveCount(0);
+  ];
+  for (const name of names) {
+    const card = page
+      .locator("section.card")
+      .filter({ has: page.getByRole("heading", { name, exact: true }) });
+    await expect(card.getByLabel("Carga hecha (lb)")).toHaveValue("");
+    await expect(card.getByLabel("Reps hechas")).toHaveValue("");
+    await card.getByLabel("Carga hecha (lb)").fill("0");
+    await card.getByLabel("Reps hechas").fill("10");
+    await card.getByLabel("Reps en reserva").fill("3");
+    await card.getByRole("button", { name: "Registrar serie" }).click();
+    await expect(card).toContainText("Serie 1");
+  }
+  await page.getByRole("button", { name: "Guardar rutina de pierna" }).click();
+  await expect(page.locator("#notice")).toHaveText(
+    "Rutina de pierna guardada.",
+  );
+  await expect(page.locator("#session-history > summary")).toContainText(
+    "0 de 4",
+  );
+  await page
+    .getByText("2026-12-04 · Rutina de pierna", { exact: true })
+    .click();
+  for (const name of names)
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
   await profile(page, "Ali");
   await nav(page, "Entrenar");
-  await expect(options).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Abrir rutina de pierna" }),
+  ).toHaveCount(0);
 });
